@@ -70,6 +70,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/suppliers", "/api/v1/suppliers/{id}").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/suppliers", "/api/v1/suppliers/{id}/deactivate").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/suppliers/{id}").authenticated();
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/purchases", "/api/v1/purchases/{id}").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/purchases", "/api/v1/purchases/{id}/confirm",
+                                    "/api/v1/purchases/{id}/cancel", "/api/v1/purchases/{id}/items").authenticated()
+                            .requestMatchers(HttpMethod.PUT, "/api/v1/purchases/{id}",
+                                    "/api/v1/purchases/{id}/items/{itemId}").authenticated()
+                            .requestMatchers(HttpMethod.DELETE, "/api/v1/purchases/{id}/items/{itemId}").authenticated();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/inventory/balances",
                                     "/api/v1/inventory/movements")
                             .authenticated();

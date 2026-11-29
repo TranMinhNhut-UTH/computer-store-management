@@ -1,0 +1,9 @@
+.purchase-page > .csm-card { margin-top: var(--csm-space-4); }
+.purchase-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--csm-space-4); margin-bottom: var(--csm-space-4); }
+.purchase-filters label, .purchase-line label { display: grid; gap: var(--csm-space-1); color: var(--csm-muted); font-size: var(--csm-font-sm); }
+.purchase-filters input, .purchase-filters select, .purchase-line input, .purchase-page select { min-width: 0; min-height: 40px; padding: var(--csm-space-2); color: var(--csm-text); background: var(--csm-input-bg); border: 1px solid var(--csm-border); border-radius: var(--csm-radius-control); font: inherit; }
+.purchase-lines { display: grid; gap: var(--csm-space-3); margin-block: var(--csm-space-4); }
+.purchase-lines h3 { margin: 0; }
+.purchase-line { display: grid; gap: var(--csm-space-2); padding: var(--csm-space-3); border: 1px solid var(--csm-border); border-radius: var(--csm-radius-control); }
+.purchase-actions { display: flex; flex-wrap: wrap; gap: var(--csm-space-2); }
+.purchase-page dialog form footer { display: flex; flex-wrap: wrap; gap: var(--csm-space-2); margin-top: var(--csm-space-4); }
