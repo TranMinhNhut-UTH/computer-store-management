@@ -125,7 +125,7 @@ export function AppLayout({ user, onLogout, onChangePassword, changingPassword, 
         {error && <div className="message message-error" role="alert">{error}</div>}{notice && <p className="message message-success" role="status">{notice}</p>}
         {selectedId === 'account-security' ? <AccountSecurityPage onChangePassword={onChangePassword} disabled={changingPassword || loggingOut} />
           : BusinessPage ? <BusinessPage permissions={permissions} currentUserId={user.userId}
-            canViewStock={selectedId === 'products' && canViewReports} /> : selectedId === 'overview' ? <>
+            canViewStock={selectedId === 'products' && permissions.includes('INVENTORY_READ')} /> : selectedId === 'overview' ? <>
           <PageHeader title={current.label} />
           <Card aria-label={current.label}>
             {capabilities.loading ? <LoadingState label="Đang tải quyền truy cập…" />

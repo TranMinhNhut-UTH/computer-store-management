@@ -275,7 +275,7 @@ test('the authenticated shell navigates between Category, Product, Supplier and 
   assert.equal(requests.filter(request => request.url.endsWith('/me')).length, 1)
 })
 
-test('Product stock requests require the authenticated shell Reports capability and an open detail', async () => {
+test('Product stock requests require INVENTORY_READ and an open detail', async () => {
   authenticated = true
   window.history.replaceState(null, '', '/products')
   const record = { id: '9007199254740993', sku: 'CPU', name: 'Bộ xử lý', categoryId: '7', categoryName: 'Linh kiện',
@@ -289,7 +289,8 @@ test('Product stock requests require the authenticated shell Reports capability 
     quantityOnHand: '0', minStockLevel: '2', stockStatus: 'OUT_OF_STOCK' })
 
   for (const allowed of [false, true]) {
-    reportAccess = allowed
+    reportAccess = false
+    capabilities = allowed ? ['INVENTORY_READ', 'PRODUCT_READ'] : ['PRODUCT_READ']
     await render()
     assert.equal(requests.filter(request => request.url === stockPath).length, 0)
     await click(container.querySelector('[aria-label="Xem sản phẩm CPU"]'))

@@ -2,8 +2,13 @@ package com.computerstore.computer_store_backend.reports;
 
 import com.computerstore.computer_store_backend.identity.authorization.CurrentActor;
 import com.computerstore.computer_store_backend.identity.authorization.EmployeeRole;
+import com.computerstore.computer_store_backend.identity.authorization.PermissionPolicy;
 import com.computerstore.computer_store_backend.identity.authorization.ResolvedAccess;
 import com.computerstore.computer_store_backend.identity.authorization.RoleResolutionService;
+import com.computerstore.computer_store_backend.inventory.controller.InventoryReadController;
+import com.computerstore.computer_store_backend.inventory.repository.InventoryRepository;
+import com.computerstore.computer_store_backend.inventory.repository.InventoryTransactionRepository;
+import com.computerstore.computer_store_backend.inventory.service.InventoryReadService;
 import com.computerstore.computer_store_backend.identity.repository.AppUserRepository;
 import com.computerstore.computer_store_backend.identity.security.ApiAccessDeniedHandler;
 import com.computerstore.computer_store_backend.identity.security.ApiAuthenticationEntryPoint;
@@ -11,6 +16,8 @@ import com.computerstore.computer_store_backend.identity.security.EmployeeUserDe
 import com.computerstore.computer_store_backend.identity.security.SecurityConfig;
 import com.computerstore.computer_store_backend.reports.ReportsOverview.StatusCounts;
 import com.computerstore.computer_store_backend.shared.error.GlobalExceptionHandler;
+import com.computerstore.computer_store_backend.shared.error.BusinessException;
+import com.computerstore.computer_store_backend.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,10 +52,19 @@ class ReportsSecurityTest {
     @Autowired WebApplicationContext context;
     @Autowired RoleResolutionService roles;
     @Autowired ReportsRepository reports;
+    @Autowired PermissionPolicy permissions;
+    private Set<String> currentPermissions = Set.of();
     private MockMvc mvc;
 
     @BeforeEach void setup() {
-        reset(roles, reports);
+        reset(roles, reports, permissions);
+        currentPermissions = Set.of();
+        doAnswer(invocation -> {
+            if (!currentPermissions.contains(invocation.getArgument(0))) {
+                throw new BusinessException(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.detail());
+            }
+            return null;
+        }).when(permissions).requirePermission(anyString());
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -68,7 +84,7 @@ class ReportsSecurityTest {
                 .andExpect(status().isForbidden());
         for (var role : List.of(EmployeeRole.ADMIN, EmployeeRole.SALES_STAFF, EmployeeRole.WAREHOUSE_STAFF)) {
             resolved(role, READS);
-            for (String path : PATHS) {
+            for (String path : PATHS.stream().filter(path -> !path.equals(PRODUCT_STOCK)).toList()) {
                 mvc.perform(get(BASE + path).with(user("fixture").roles("MANAGER")))
                         .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
             }
@@ -102,6 +118,19 @@ class ReportsSecurityTest {
         verifyNoMoreInteractions(reports);
     }
 
+    @Test void productStockUsesInventoryReadWithoutReportsRoleOrGrants() throws Exception {
+        resolved(EmployeeRole.SALES_STAFF, Set.of("INVENTORY_READ"));
+        when(reports.productStock(42L)).thenReturn(new ProductStockReport("42", "SKU", "Product",
+                "5", "2", InventoryReport.StockStatus.NORMAL));
+
+        mvc.perform(get(BASE + PRODUCT_STOCK).with(user("fixture")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quantityOnHand").value("5"));
+
+        verify(permissions).requirePermission("INVENTORY_READ");
+        verify(reports).productStock(42L);
+    }
+
     @Test void accessCheckDoesNotQueryReportsAndManagerSeesOnlyAggregates() throws Exception {
         resolved(EmployeeRole.MANAGER, READS);
         var none = new StatusCounts(0, 0, 0);
@@ -125,17 +154,21 @@ class ReportsSecurityTest {
     }
 
     private void resolved(EmployeeRole role, Set<String> permissions) {
+        currentPermissions = permissions;
         when(roles.resolveCurrent()).thenReturn(new ResolvedAccess(new CurrentActor(1L, "fixture"), Set.of(role), permissions));
     }
 
     @Configuration(proxyBeanMethods = false) @EnableWebMvc @EnableWebSecurity
     @Import({SecurityConfig.class, ApiAuthenticationEntryPoint.class, ApiAccessDeniedHandler.class,
             EmployeeUserDetailsService.class, GlobalExceptionHandler.class, ReportsService.class, ReportsController.class,
-            InventoryMovementService.class})
+            InventoryMovementService.class, InventoryReadService.class, InventoryReadController.class})
     static class Fixture {
         @Bean RoleResolutionService roles() { return mock(RoleResolutionService.class); }
         @Bean ReportsRepository reports() { return mock(ReportsRepository.class); }
+        @Bean PermissionPolicy permissions() { return mock(PermissionPolicy.class); }
         @Bean InventoryMovementReportRepository transactions() { return mock(InventoryMovementReportRepository.class); }
+        @Bean InventoryRepository inventories() { return mock(InventoryRepository.class); }
+        @Bean InventoryTransactionRepository inventoryTransactions() { return mock(InventoryTransactionRepository.class); }
         @Bean AppUserRepository users() { return mock(AppUserRepository.class); }
     }
 }

@@ -4,6 +4,7 @@ import com.computerstore.computer_store_backend.identity.authorization.CurrentAc
 import com.computerstore.computer_store_backend.identity.authorization.EmployeeRole;
 import com.computerstore.computer_store_backend.identity.authorization.ResolvedAccess;
 import com.computerstore.computer_store_backend.identity.authorization.RoleResolutionService;
+import com.computerstore.computer_store_backend.identity.authorization.PermissionPolicy;
 import com.computerstore.computer_store_backend.partners.SupplierPermissionRolloutIT.DisposableMysql;
 import com.computerstore.computer_store_backend.reports.ReportsOverview.ProductCategoryCount;
 import com.computerstore.computer_store_backend.reports.ReportsOverview.StatusCounts;
@@ -42,7 +43,7 @@ class ReportsOverviewIT {
             var roles = mock(RoleResolutionService.class);
             when(roles.resolveCurrent()).thenReturn(new ResolvedAccess(new CurrentActor(1L, "fixture"),
                     Set.of(EmployeeRole.MANAGER), Set.of("PRODUCT_READ", "CATEGORY_READ", "SUPPLIER_READ", "CUSTOMER_READ")));
-            var reports = new ReportsService(roles, new ReportsRepository(db));
+            var reports = new ReportsService(roles, mock(PermissionPolicy.class), new ReportsRepository(db));
 
             var empty = reports.overview();
             var zero = new StatusCounts(0, 0, 0);
@@ -70,7 +71,7 @@ class ReportsOverviewIT {
                 db.update("UPDATE product SET is_active=FALSE WHERE sku='P1'");
                 return response;
             }).when(interleaved).query(anyString(), org.mockito.ArgumentMatchers.<ResultSetExtractor<ReportsOverview>>any());
-            var consistent = new ReportsService(roles, new ReportsRepository(interleaved)).overview();
+            var consistent = new ReportsService(roles, mock(PermissionPolicy.class), new ReportsRepository(interleaved)).overview();
             assertEquals(overview, consistent);
             var refreshed = reports.overview();
             assertEquals(new StatusCounts(3, 1, 2), refreshed.products());
@@ -86,7 +87,7 @@ class ReportsOverviewIT {
             var roles = mock(RoleResolutionService.class);
             when(roles.resolveCurrent()).thenReturn(new ResolvedAccess(new CurrentActor(1L, "fixture"),
                     Set.of(EmployeeRole.MANAGER), Set.of("PRODUCT_READ", "CATEGORY_READ", "SUPPLIER_READ", "CUSTOMER_READ")));
-            var reports = new ReportsService(roles, new ReportsRepository(db));
+            var reports = new ReportsService(roles, mock(PermissionPolicy.class), new ReportsRepository(db));
             for (var filter : InventoryReport.StockFilter.values()) {
                 var empty = reports.inventory(0, 2, filter);
                 assertEquals(new InventoryReport.Summary(0, "0", 0, 0), empty.summary());

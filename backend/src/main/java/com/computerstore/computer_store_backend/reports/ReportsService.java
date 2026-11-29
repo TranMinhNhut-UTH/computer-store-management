@@ -1,6 +1,7 @@
 package com.computerstore.computer_store_backend.reports;
 
 import com.computerstore.computer_store_backend.identity.authorization.EmployeeRole;
+import com.computerstore.computer_store_backend.identity.authorization.PermissionPolicy;
 import com.computerstore.computer_store_backend.identity.authorization.RoleResolutionService;
 import com.computerstore.computer_store_backend.shared.error.BusinessException;
 import com.computerstore.computer_store_backend.shared.error.ErrorCode;
@@ -17,10 +18,12 @@ public class ReportsService {
             Set.of(PRODUCT_READ.code(), CATEGORY_READ.code(), SUPPLIER_READ.code(), CUSTOMER_READ.code());
 
     private final RoleResolutionService roles;
+    private final PermissionPolicy permissions;
     private final ReportsRepository reports;
 
-    public ReportsService(RoleResolutionService roles, ReportsRepository reports) {
+    public ReportsService(RoleResolutionService roles, PermissionPolicy permissions, ReportsRepository reports) {
         this.roles = roles;
+        this.permissions = permissions;
         this.reports = reports;
     }
 
@@ -47,7 +50,7 @@ public class ReportsService {
 
     @Transactional(readOnly = true)
     public ProductStockReport productStock(String productId) {
-        requireOverviewAccess();
+        permissions.requirePermission(INVENTORY_READ.code());
         if (!productId.matches("[1-9][0-9]{0,18}")) throw invalidProductId();
         long id;
         try { id = Long.parseLong(productId); }
