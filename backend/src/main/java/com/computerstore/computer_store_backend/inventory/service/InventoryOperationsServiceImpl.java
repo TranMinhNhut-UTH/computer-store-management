@@ -90,6 +90,7 @@ public class InventoryOperationsServiceImpl implements InventoryOperationsServic
         txn.setQuantityDelta(delta);
         txn.setQuantityAfter(newQuantity);
         txn.setOccurredAt(occurredAt);
+        txn.setCreatedAt(occurredAt);
         // CurrentActor chỉ mang userId/username (xem CurrentActor.java) — lấy proxy AppUser
         // qua getReferenceById (Spring Data JPA), không query thêm, không cascade. Nhất
         // quán với cách Service hiện có tiêm Repository thay vì EntityManager trực tiếp.
