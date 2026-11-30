@@ -57,7 +57,7 @@ class PasswordChangeIT {
                         WHERE r.code='ADMIN' AND p.code=?
                         """, code);
             }
-            try (var app = runApp(mysql, 0)) {
+            try (var app = runAppWithFixedUtcClock(mysql, 0)) {
                 int port = ((WebServerApplicationContext) app).getWebServer().getPort();
                 assertPasswordChanges(db, port);
                 assertStaffRevocation(port);
@@ -105,6 +105,8 @@ class PasswordChangeIT {
                 SELECT username, full_name, email, phone, is_active, created_at, last_login_at
                 FROM app_user WHERE id=?
                 """, id);
+        var originalUpdatedAt = db.queryForObject("SELECT updated_at FROM app_user WHERE id=?",
+                java.time.LocalDateTime.class, id);
         String oldHash = db.queryForObject("SELECT password_hash FROM app_user WHERE id=?", String.class, id);
         String otherHash = db.queryForObject("SELECT password_hash FROM app_user WHERE id=?", String.class, otherId);
 
@@ -136,6 +138,8 @@ class PasswordChangeIT {
             expect(200, second.read(me));
             assertTrue(oldHash.equals(db.queryForObject("SELECT password_hash FROM app_user WHERE id=?", String.class, id)));
             assertEquals(0L, db.queryForObject("SELECT session_version FROM app_user WHERE id=?", Long.class, id));
+            assertEquals(originalUpdatedAt, db.queryForObject("SELECT updated_at FROM app_user WHERE id=?",
+                    java.time.LocalDateTime.class, id));
         } finally {
             db.execute("DROP TRIGGER fixture_fail_password");
         }
@@ -153,6 +157,10 @@ class PasswordChangeIT {
         expect(200, other.read(me));
         assertTrue(otherHash.equals(db.queryForObject("SELECT password_hash FROM app_user WHERE id=?", String.class, otherId)));
         assertEquals(1L, db.queryForObject("SELECT session_version FROM app_user WHERE id=?", Long.class, id));
+        assertEquals(java.time.LocalDateTime.of(2030, 1, 2, 3, 4, 5, 123456000),
+                db.queryForObject("SELECT updated_at FROM app_user WHERE id=?", java.time.LocalDateTime.class, id));
+        assertNotEquals(originalUpdatedAt, db.queryForObject("SELECT updated_at FROM app_user WHERE id=?",
+                java.time.LocalDateTime.class, id));
         assertEquals(originalProfile, db.queryForMap("""
                 SELECT username, full_name, email, phone, is_active, created_at, last_login_at
                 FROM app_user WHERE id=?

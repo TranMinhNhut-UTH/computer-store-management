@@ -47,7 +47,7 @@ class StaffManagementIT {
         assertNotNull(home, "Set csm.mysql.home to the Windows MySQL 8 installation");
         try (var mysql = DisposableMysql.start(Path.of(home), directory)) {
             var db = prepare(mysql);
-            try (var app = runApp(mysql, 0)) {
+            try (var app = runAppWithFixedUtcClock(mysql, 0)) {
                 int port = ((WebServerApplicationContext) app).getWebServer().getPort();
                 assertWorkflow(db, port);
                 assertConcurrentAdminProtection(db, port);
@@ -129,7 +129,18 @@ class StaffManagementIT {
     }
 
     static ConfigurableApplicationContext runApp(DisposableMysql mysql, int port) {
-        return SpringApplication.run(ComputerStoreBackendApplication.class,
+        return runApp(mysql, port, false);
+    }
+
+    static ConfigurableApplicationContext runAppWithFixedUtcClock(DisposableMysql mysql, int port) {
+        return runApp(mysql, port, true);
+    }
+
+    private static ConfigurableApplicationContext runApp(DisposableMysql mysql, int port, boolean fixedUtcClock) {
+        var application = fixedUtcClock
+                ? new SpringApplication(ComputerStoreBackendApplication.class, FixedUtcClockTestConfiguration.class)
+                : new SpringApplication(ComputerStoreBackendApplication.class);
+        return application.run(
                 "--spring.datasource.url=" + mysql.dataSource(ReportsOverviewIT.SCHEMA).getURL(),
                 "--spring.datasource.username=root", "--spring.datasource.password=",
                 "--spring.flyway.enabled=false", "--spring.jpa.hibernate.ddl-auto=validate",
@@ -188,6 +199,14 @@ class StaffManagementIT {
         var createdResponse = admin.write("POST", STAFF, create(" New.Staff ", "Fixture@Example.Test", List.of("SALES_STAFF")));
         var created = expect(201, createdResponse);
         var id = created.get("id").asString();
+        var expectedTimestamp = java.time.LocalDateTime.of(2030, 1, 2, 3, 4, 5, 123456000);
+        assertEquals(FixedUtcClockTestConfiguration.NOW.toString(), created.get("updatedAt").asString());
+        assertEquals(expectedTimestamp, db.queryForObject("SELECT created_at FROM app_user WHERE id=?",
+                java.time.LocalDateTime.class, id));
+        assertEquals(expectedTimestamp, db.queryForObject("SELECT updated_at FROM app_user WHERE id=?",
+                java.time.LocalDateTime.class, id));
+        assertEquals(expectedTimestamp, db.queryForObject("SELECT assigned_at FROM user_role WHERE user_id=?",
+                java.time.LocalDateTime.class, id));
         assertEquals(STAFF + "/" + id, createdResponse.headers().firstValue("location").orElseThrow());
         assertEquals("new.staff", created.get("username").asString());
         assertEquals("fixture@example.test", created.get("email").asString());

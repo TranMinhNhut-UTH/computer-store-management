@@ -10,6 +10,7 @@ import com.computerstore.computer_store_backend.shared.error.BusinessException;
 import com.computerstore.computer_store_backend.shared.error.ErrorCode;
 import com.computerstore.computer_store_backend.shared.time.UtcTimeProvider;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -97,7 +98,9 @@ class SupplierServiceTest {
         assertEquals("Contact@Example.vn", result.email());
         assertNull(result.address());
         assertTrue(result.active());
-        assertEquals(result.createdAt(), result.updatedAt());
+        assertEquals(NOW.toInstant(ZoneOffset.UTC), result.createdAt());
+        assertEquals(NOW.toInstant(ZoneOffset.UTC), result.updatedAt());
+        verify(clock).now();
         verify(policy).requirePermission(SUPPLIER_CREATE.code());
     }
 
