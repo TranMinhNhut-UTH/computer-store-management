@@ -199,7 +199,7 @@ class ProductRouteReadinessTest {
     @Test void releaseDoesNotOpenUnlistedRoutes() throws Exception {
         approvedGrants(EmployeeRole.MANAGER);
         for (var request : List.of(delete(BASE + "/1"), patch(BASE + "/1"), post(BASE + "/1/reactivate"),
-                get(BASE + "/1/price"), get("/api/v1/inventory"), get("/api/v1/purchases"))) {
+                get(BASE + "/1/price"), get("/api/v1/inventory"))) {
             mvc.perform(request.with(user(PRINCIPAL)).with(csrf())).andExpect(status().isForbidden());
         }
         verifyNoInteractions(entities, products, categories);

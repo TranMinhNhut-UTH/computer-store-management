@@ -1,9 +1,7 @@
 package com.computerstore.computer_store_backend.inventory.repository;
 
 import com.computerstore.computer_store_backend.inventory.entity.Inventory;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Page;
@@ -32,8 +30,7 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     Page<Inventory> findActiveOutOfStockBalances(Pageable pageable);
 
     /** FND-009 §3 — khóa 1 dòng inventory trước khi đọc/ghi quantity_on_hand. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select i from Inventory i where i.product.id = :productId")
+    @Query(value = "select * from inventory where product_id = :productId for update", nativeQuery = true)
     Optional<Inventory> findByProductIdForUpdate(@Param("productId") Long productId);
 
     /**
@@ -42,8 +39,8 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
      * nhiều SKU. KHÔNG dùng method này cho đến khi nhóm xác nhận chọn phương án A
      * (xem inventory-transaction-locking.md §4) thay vì phương án B (lặp tuần tự).
      */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select i from Inventory i where i.product.id in :productIds order by i.product.id asc")
+    @Query(value = "select * from inventory where product_id in :productIds order by product_id asc for update",
+            nativeQuery = true)
     List<Inventory> findAllByProductIdInForUpdate(@Param("productIds") List<Long> productIds);
 
     /** Hỗ trợ test DEP-001: mỗi Product phải có đúng 1 dòng Inventory. */
