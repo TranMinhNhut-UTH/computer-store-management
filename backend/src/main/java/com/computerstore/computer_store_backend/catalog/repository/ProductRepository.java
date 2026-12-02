@@ -1,11 +1,9 @@
 package com.computerstore.computer_store_backend.catalog.repository;
 
 import com.computerstore.computer_store_backend.catalog.entity.Product;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -30,7 +28,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("select p from Product p join fetch p.category where p.id = :id")
     Optional<Product> findDetail(@Param("id") long id);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from Product p where p.id = :id")
+    @Query(value = "select * from product where id = :id for update", nativeQuery = true)
     Optional<Product> findForUpdate(@Param("id") long id);
 }
