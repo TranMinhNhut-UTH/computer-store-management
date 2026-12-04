@@ -22,6 +22,8 @@ public class UiCapabilitiesController {
     private final boolean staffManagement;
     @Value("${csm.payment.enabled:false}")
     private boolean payment;
+    @Value("${csm.revenue-reports.enabled:false}")
+    private boolean revenueReports;
 
     public UiCapabilitiesController(RoleResolutionService roles,
             @Value("${csm.staff-management.enabled:false}") boolean staffManagement) {
@@ -35,6 +37,9 @@ public class UiCapabilitiesController {
         var codes = staffManagement && access.roles().contains(EmployeeRole.ADMIN)
                 ? Stream.concat(UI_CODES.stream(), Stream.of(EMPLOYEE_READ)) : UI_CODES.stream();
         if (payment) codes = Stream.concat(codes, Stream.of(PAYMENT_READ, PAYMENT_CREATE));
+        if (revenueReports && access.roles().contains(EmployeeRole.MANAGER)) {
+            codes = Stream.concat(codes, Stream.of(REPORT_REVENUE_READ, REPORT_SALES_READ));
+        }
         return new UiCapabilities(codes
                 .filter(code -> code.status() == PermissionCode.Status.ELIGIBLE_PROPOSED)
                 .map(PermissionCode::code)

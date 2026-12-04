@@ -33,6 +33,9 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 @Configuration(proxyBeanMethods = false)
 @Import(TimeConfig.class)
 public class SecurityConfig {
+    @Value("${csm.revenue-reports.enabled:false}")
+    private boolean revenueReports;
+
     // Production cookie deployment remains pending.
     @Bean
     SecurityFilterChain apiSecurityFilterChain(HttpSecurity http,
@@ -103,6 +106,9 @@ public class SecurityConfig {
                     if (payment) {
                         authorize.requestMatchers(HttpMethod.GET, "/api/v1/sales-orders/{id}/payments").authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/sales-orders/{id}/payments").authenticated();
+                    }
+                    if (revenueReports) {
+                        authorize.requestMatchers(HttpMethod.GET, "/api/v1/reports/revenue").authenticated();
                     }
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/reports/access", "/api/v1/reports/overview",
                                     "/api/v1/reports/inventory", "/api/v1/reports/inventory/movements",
