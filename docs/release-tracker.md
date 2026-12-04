@@ -122,7 +122,21 @@ Source các nhóm trên có ở cả hai ref, ngoại trừ delta remote và tes
 | Revenue Reports | `csm.revenue-reports.enabled=false` | MANAGER với cả `REPORT_REVENUE_READ` và `REPORT_SALES_READ` | Gross từ đơn COMPLETED, trừ giá trị hàng trả CONFIRMED đúng một lần. Cash refund chỉ dùng đối soát dòng tiền. Kỳ Việt Nam theo P07 hiện là giả định. | Chốt P07, đọc lại grant thực tế và đối soát `completed_at`, `confirmed_at`, `paid_at`, `refunded_at` UTC từ writer thật. |
 | Stocktake / Adjustment | `csm.inventory-workflows.enabled=false` mặc định. Chỉ test tách biệt được bật trong đợt này. | Sáu mã Read/Start/Count/Propose/Approve theo ma trận §4.5, chờ duyệt mapping. | Count không đổi tồn. Approval dùng khóa balance chung và ghi trạng thái, tồn, ledger nguyên tử. | Chốt D11 và xác minh đường kiểm kê lại giữ restriction liên tục, sau đó xác minh grants, role, CSRF và caller thật trước khi bật runtime. |
 
-**D11 Inventory.** DB design §4.5 yêu cầu hủy phiếu cũ khi từ chối đề xuất và kiểm kê lại trước khi mở khóa SKU. V1 không có cột audit riêng cho `REJECTED`, và CHECK cấm dùng cột hủy của Adjustment cho trạng thái này. Đề xuất ghi audit từ chối riêng và chuyển restriction sang phiếu kiểm kê lại trong cùng transaction dưới khóa balance, chỉ mở SKU khi phiếu mới giải quyết xong. Cần duyệt cách cấp số phiếu, quyền và migration trước khi triển khai trong `InventoryAdjustmentService`, `StocktakeService` và repository guard. `ADJUSTMENT_CANCEL` chỉ có căn cứ precondition PENDING, còn thiếu người được hủy và hệ quả trên phiếu gốc. Cả hai mã giữ `PROVISIONAL_DENY`.
+### Chính sách V1 dùng để triển khai release rush
+
+Đây là quyết định triển khai của TV1. TV2 và cả nhóm chưa được ghi nhận là đã xác nhận.
+
+| Quyết định | Contract đang dùng |
+|---|---|
+| D10/D12 | Payment chỉ trên đơn tự lập. SALES_STAFF đọc/ghi, MANAGER chỉ đọc. Giữ projection Payment hiện có. ADMIN và WAREHOUSE_STAFF không có grant Payment. |
+| P07 Reports | Lịch Asia/Ho_Chi_Minh, lưu UTC. Hai ngày chọn đều được tính bằng khoảng UTC `[start,end)`. Sale dùng `completed_at`, Return dùng `confirmed_at`, dòng tiền dùng `paid_at`/`refunded_at`. |
+| P07 Return | Ngày hoàn tất theo lịch Việt Nam là ngày 1. Cutoff là 00:00 ngày thứ 8, không inclusive. TV2 áp dụng cutoff trong transaction của Return. |
+| D11 Reject | Manager khác proposer được từ chối PENDING và phải ghi lý do. Với phiếu có kiểm kê, hủy phiếu cũ và tạo phiếu kiểm kê lại cho đúng các SKU còn variance. Snapshot mới và chuyển restriction nằm trong cùng transaction dưới khóa balance. Giữ audit riêng và liên kết phiếu mới, không đổi tồn hay ledger. |
+| D11 Cancel | Warehouse proposer được hủy PENDING và phải ghi lý do. Phiếu kiểm kê gốc vẫn PENDING_APPROVAL. Có thể tạo proposal thay thế dưới khóa phiếu gốc sau khi proposal trước đã CANCELLED. |
+
+V13 tạo bảng audit Reject. V14 đăng ký 12 mã và V15 cấp 15 cặp theo payload đóng băng. WAREHOUSE_STAFF có thêm `ADJUSTMENT_READ` theo §4.5 để đọc kết quả đề xuất. Không có grant ADMIN hoặc `REFUND_CREATE`. `ReleaseWorkflowMigrationRunner` chỉ chấp nhận target local chính xác, yêu cầu history V1–V12 khớp source và V13–V15 chưa áp dụng. Giữ cổng Payment, Revenue và Inventory mặc định tắt. Trước khi rollout trên môi trường đích, sao lưu và kiểm tra khôi phục, dừng writer, chạy runner có phê duyệt và đối chiếu history/grants. MySQL DDL có thể đã commit nếu một stage sau lỗi. Kiểm tra state trước khi phục hồi, không tự retry.
+
+**TV2 integration:** Sales và Returns vẫn cần caller thật cho Payment/Refund và dữ liệu Reports. Giữ order lock và transaction do caller sở hữu. Refund chỉ cho phép khi quyền chuyển trạng thái lẫn `REFUND_CREATE` đã được duyệt cho actor tương ứng. Purchasing/Sales/Returns tiếp tục gọi shared Inventory Operations theo DEP-007.
 
 ### D10/D12 và P07 cần nhóm xác nhận
 

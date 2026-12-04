@@ -1,5 +1,7 @@
 # Permission Matrix V1 — Authorization Part 3B-1
 
+**Release rush V1 — quyết định triển khai TV1:** [Release tracker](release-tracker.md#chính-sách-v1-dùng-để-triển-khai-release-rush) bổ sung quyết định D10/D12/P07/D11. V14/V15 đóng băng 12 mã và 15 mapping cho Payment, Revenue Reports, Stocktake và Adjustment. `ADJUSTMENT_REJECT` và `ADJUSTMENT_CANCEL` hiện thuộc nhóm eligible trong source với actor cụ thể, grant DB và cổng mặc định tắt. `REFUND_CREATE` vẫn bị từ chối theo policy hiện hành. Các trạng thái bên dưới mô tả snapshot lịch sử.
+
 **Quyết định riêng Category V1 — theo yêu cầu Category Integration tại ce5019d:** chọn MANAGER → CATEGORY_READ/CREATE/UPDATE/DEACTIVATE; SALES_STAFF và WAREHOUSE_STAFF → CATEGORY_READ; không thêm quyền Category cho ADMIN. Đây là policy được chọn cho đúng slice Category, thay trạng thái đề xuất của bốn dòng Category trong snapshot bên dưới; không approve các phần khác của matrix, không đổi 60 codes/9 PROVISIONAL_DENY, không phải phê duyệt thực thi DB. Source chuẩn bị exact manifest: CategoryPermissionRollout; chưa có runtime grants.
 
 **Quyết định quyền đọc Inventory — TV1 xác nhận 2026-11-27:** `INVENTORY_READ` được cấp theo mapping ADMIN, MANAGER, SALES_STAFF và WAREHOUSE_STAFF; `INVENTORY_LEDGER_READ` được cấp cho MANAGER và WAREHOUSE_STAFF. Quyết định này ghi nhận policy cho đúng hai quyền phục vụ INV-001/002 và supersedes ý nghĩa P chung tại các ô của hai dòng này. Không có nghĩa role-grant đã được seed/triển khai vào database; rollout runtime được theo dõi riêng.
