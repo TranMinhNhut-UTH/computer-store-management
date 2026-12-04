@@ -3,14 +3,12 @@ package com.computerstore.computer_store_backend.catalog;
 import com.computerstore.computer_store_backend.catalog.entity.Category;
 import com.computerstore.computer_store_backend.catalog.entity.Product;
 import com.computerstore.computer_store_backend.catalog.repository.ProductRepository;
-import jakarta.persistence.LockModeType;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,8 +31,10 @@ class ProductRepositoryTest {
                 assertNotNull(translator.translate(search.value(), Product.class));
                 assertNotNull(translator.translate(search.countQuery(), Long.class));
                 assertNotNull(translator.translate(detail.value(), Product.class));
-                assertNotNull(translator.translate(lockingRead.getAnnotation(Query.class).value(), Product.class));
-                assertEquals(LockModeType.PESSIMISTIC_WRITE, lockingRead.getAnnotation(Lock.class).value());
+                var lockQuery = lockingRead.getAnnotation(Query.class);
+                assertTrue(lockQuery.nativeQuery());
+                assertEquals("select * from product where id = :id for update",
+                        lockQuery.value().replaceAll("\\s+", " ").strip().toLowerCase(java.util.Locale.ROOT));
             }
             assertEquals(0, guard.attempts);
         } finally { StandardServiceRegistryBuilder.destroy(registry); }
