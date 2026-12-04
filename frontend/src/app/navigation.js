@@ -11,7 +11,7 @@ export const navigationGroups = [
     { id: 'sales', label: 'Bán hàng' }, { id: 'payments', label: 'Thanh toán' },
     { id: 'returns', label: 'Trả hàng' }, { id: 'refunds', label: 'Hoàn tiền' },
     { id: 'stocktake', label: 'Kiểm kê', permission: 'STOCKTAKE_READ' },
-    { id: 'adjustments', label: 'Điều chỉnh tồn kho' },
+    { id: 'adjustments', label: 'Điều chỉnh tồn kho', permission: 'ADJUSTMENT_READ' },
   ] },
   { label: 'Quản lý', items: [{ id: 'employees', label: 'Nhân viên', permission: 'EMPLOYEE_READ' }, { id: 'reports', label: 'Báo cáo' }] },
   { label: 'Tài khoản', items: [{ id: 'account-security', label: 'Bảo mật tài khoản' }] },

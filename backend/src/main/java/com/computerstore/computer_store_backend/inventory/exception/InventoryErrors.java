@@ -28,4 +28,9 @@ public final class InventoryErrors {
         return new BusinessException(ErrorCode.BUSINESS_CONFLICT,
                 "Insufficient stock for one or more items (" + detail + ").");
     }
+
+    public static BusinessException quantityOverflow() {
+        return new BusinessException(ErrorCode.BUSINESS_CONFLICT,
+                "The inventory adjustment exceeds the supported quantity range.");
+    }
 }
