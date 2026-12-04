@@ -135,6 +135,19 @@ class PaymentRecordingIT {
                 int port = ((WebServerApplicationContext) app).getWebServer().getPort();
                 verifyHttpAndRetries(db, port);
             }
+            try (var app = SpringApplication.run(ComputerStoreBackendApplication.class,
+                    "--spring.datasource.url=" + source.getURL(), "--spring.datasource.username=root",
+                    "--spring.datasource.password=", "--spring.flyway.enabled=false", "--spring.jpa.hibernate.ddl-auto=validate",
+                    "--server.address=127.0.0.1", "--server.port=0", "--logging.level.root=WARN")) {
+                int port = ((WebServerApplicationContext) app).getWebServer().getPort();
+                var sales = new StaffManagementIT.Session(port);
+                sales.login("payment.fixture");
+                expect(403, sales.read("/api/v1/sales-orders/1/payments"));
+                expect(403, sales.write("POST", "/api/v1/sales-orders/1/payments",
+                        Map.of("amount", "1", "method", "CASH")));
+                var capabilities = expect(200, sales.read("/api/v1/auth/ui-capabilities")).get("permissions");
+                assertFalse(capabilities.toString().contains("PAYMENT_"));
+            }
         }
     }
 
