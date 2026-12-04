@@ -74,7 +74,8 @@ Run `npm.cmd ci` on first setup and after changes to `package-lock.json`. On a r
 
 ## Manual provisioning and migrations
 
-Normal startup uses an already migrated schema with Flyway disabled and Hibernate validation enabled. Do not rerun the controlled V2–V7 migrations during startup or troubleshooting. Use the relevant runbook to investigate a history mismatch.
+Normal startup uses an already migrated schema with Flyway disabled and Hibernate validation enabled. The integrated backend requires V12 for session revocation. Use the relevant rollout guide to investigate a history mismatch and keep controlled migrations out of routine startup.
 
 - Account provisioning uses separate opt-in CLIs. See [first ADMIN bootstrap](local-admin-bootstrap.md) or [local MANAGER provisioning](local-manager-provisioning.md) when explicitly needed.
 - Migration operations require a separately approved execution, a verified backup, and history checks. See the [Category and Product permission rollout](authorization-runtime-permission-rollout.md) and [Supplier rollout](supplier-runtime-activation.md).
+- `csm.payment.enabled` and `csm.revenue-reports.enabled` default to `false`. Check the [release tracker](release-tracker.md#điều-kiện-bật-release) for the actor, grant and workflow conditions before enabling either feature. Refund has no standalone HTTP switch.

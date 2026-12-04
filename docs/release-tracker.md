@@ -117,6 +117,22 @@ Source các nhóm trên có ở cả hai ref, ngoại trừ delta remote và tes
 | Refund | Chỉ có service nội bộ, `REFUND_CREATE` provisional DENY | `REFUND_CREATE` và quyền chuyển trạng thái tương ứng | Cancel CONFIRMED trước bàn giao hoàn phần tiền thực thu còn phải hoàn. Return trên COMPLETED đã thu đủ, mọi dòng và allocation cùng đơn; giới hạn 7 ngày lịch chờ P07. Refund, đổi trạng thái và đảo kho/restock cùng transaction do TV2 mở. | Chốt actor/scope D10/D12 và P07. Kiểm tra grant thật, rollback, chống ghi lặp và thứ tự khóa với caller thật. |
 | Revenue Reports | `csm.revenue-reports.enabled=false` | MANAGER với cả `REPORT_REVENUE_READ` và `REPORT_SALES_READ` | Gross từ đơn COMPLETED, trừ giá trị hàng trả CONFIRMED đúng một lần. Cash refund chỉ dùng đối soát dòng tiền. Kỳ Việt Nam theo P07 hiện là giả định. | Chốt P07, đọc lại grant thực tế và đối soát `completed_at`, `confirmed_at`, `paid_at`, `refunded_at` UTC từ writer thật. |
 
+### D10/D12 và P07 cần nhóm xác nhận
+
+Ma trận đề xuất tối thiểu dưới đây dựa trên [D10/D12 và các mục Sales/Reports](authorization-permission-matrix.md#d10--trạng-thái-chứng-từ-và-ownership), FR-PAY-01–06 và FR-RPT-01/02/05. Các ô là phạm vi đề xuất, chưa phải quyền đã phát hành. Mặc định từ chối truy cập ngoài phạm vi đã xác định.
+
+| Role | Đọc đơn bán (`SALE_READ`) | Payment | Refund | Revenue Reports |
+|---|---|---|---|---|
+| ADMIN | Không đề xuất | Không đề xuất | Từ chối | Không đề xuất |
+| MANAGER | Đề xuất đọc đơn mình lập | `PAYMENT_READ` trên đơn mình lập, theo guard hiện tại | Từ chối | Tổng hợp khi có cả `REPORT_REVENUE_READ` và `REPORT_SALES_READ` |
+| SALES_STAFF | Đề xuất đọc đơn mình lập | `PAYMENT_READ` và `PAYMENT_CREATE` trên đơn mình lập | `REFUND_CREATE` vẫn provisional DENY. Actor và scope cần duyệt riêng cùng transition của TV2. | Không đề xuất |
+| WAREHOUSE_STAFF | Không đề xuất | Không đề xuất | Từ chối | Không đề xuất |
+
+- **D10/D12:** Nhóm có chấp nhận phạm vi đơn tự lập cho bản đầu, kể cả MANAGER, cùng projection Payment hiện tại không? FR-PAY cho xem số đã thu, số còn phải thu và lịch sử cơ bản. Service đang áp dụng own-only như giả định, gồm cả lúc retry. DTO lịch sử chỉ có số chứng từ, số tiền, phương thức, trạng thái và thời điểm; không có người ghi, hồ sơ khách hay ghi chú. Capability chỉ mô tả grant tổng quát; service vẫn kiểm tra từng đơn. `SALE_READ` chờ TV2 xác nhận scope/caller. Nếu cần đọc chéo người lập, nhóm phải duyệt rõ role, tập đơn và trường được đọc.
+- **P07 Reports:** Đề xuất xác nhận lịch `Asia/Ho_Chi_Minh` và hai ngày chọn đều được tính. Chuyển từ 00:00 ngày đầu đến 00:00 ngày sau ngày cuối thành khoảng UTC `[start,end)`. Dùng `completed_at` cho bán, `confirmed_at` cho trả và `paid_at`/`refunded_at` cho đối soát tiền. Ví dụ 00:00 ngày 10/12 tại Việt Nam là 17:00 UTC ngày 09/12. Quy tắc kỳ đã kiểm thử trên fixture và đang chờ nghiệp vụ duyệt.
+- **P07 Return:** Baseline là đơn COMPLETED đã trả đủ, trong 7 ngày lịch kể từ hoàn tất. Đề nghị nhóm chốt ngày hoàn tất là ngày 1 hay ngày 0 và thời điểm hết hạn có được tính hay không. Phương án bảo thủ là ngày hoàn tất tính là ngày 1, chặn từ 00:00 ngày thứ 8 theo lịch Việt Nam. Tài liệu hiện tại chưa duyệt ngoại lệ hay cách đếm này.
+- **Rollout:** `PermissionCode` đã có đủ năm mã, nhưng `REFUND_CREATE` bị `PermissionPolicy` từ chối kể cả khi DB có mapping. Source migration hiện chưa đăng ký/cấp năm mã này. Sau phê duyệt, chuẩn bị manifest tối thiểu, chọn version cùng TV2, kiểm thử cô lập và đối chiếu actual grants trên đúng môi trường. Grants trong fixture chỉ dùng nghiệm thu.
+
 ## 10. Sales–Payment Integration Contract
 
 - **PAY-001 API:** `PaymentController` dùng `GET /api/v1/sales-orders/{id}/payments?page=0&size=20` → `PaymentService.history` trả `PaymentPage` (số dư và lịch sử). `POST` cùng đường dẫn nhận `{amount, method}` và header `Idempotency-Key` dạng UUID v4 → `PaymentService.recordPayment(long, String, PaymentMethod, UUID)` trả `RecordedPayment`. Tạo mới 201, replay 200 với payment gốc và số dư hiện tại. Dùng cùng key và payload khi retry trên cùng order. Khác amount/method/actor trả 409. Hai khoản hợp lệ phải dùng hai key. Payment number dẫn xuất từ order/key, dùng unique constraint hiện có và được tra sau khi khóa order. Rollback không giữ key. Chữ ký ba tham số phục vụ core nội bộ.
@@ -148,6 +164,19 @@ Source các nhóm trên có ở cả hai ref, ngoại trừ delta remote và tes
 ## 12. Release Verification Checklist
 
 - [x] Clean frontend install với Node 24.20.0/npm 11.19.0 trong thư mục riêng sau `3091c53`. `npm ci`, 158 test và production build PASS.
+
+Baseline nghiệm thu `be99a0f`. Nhóm 226 backend test mục tiêu có 225 PASS và một fixture Product thiếu grant. Sau khi đồng bộ fixture với `INVENTORY_READ`, 15 test Product/Payment/Reports và Maven package PASS; 2 test Payment/Refund chạy lại PASS với kiểm tra DENY dùng policy thật. Không đổi code production hoặc migration.
+
+| Demo và trạng thái | Actor / điều kiện | Thao tác và kết quả kỳ vọng | Bằng chứng |
+|---|---|---|---|
+| Identity và Staff — VERIFIED cô lập | ADMIN có quyền Staff, một tài khoản nhân viên thử nghiệm | Đăng nhập, đổi mật khẩu, đăng xuất. Tạo/sửa/khóa tài khoản thử nghiệm và xác minh phiên cũ bị từ chối. | `AuthenticationHttpTest`, `AuthorizationHttpTest`, `StaffManagementIT`, `PasswordChangeIT`. Còn ảnh/video hai phiên trên bản demo. |
+| Category và Product — VERIFIED cô lập | MANAGER có quyền thao tác, Category active, có `INVENTORY_READ` khi xem tồn | Tạo Category và Product, đọc số dư 0, thử mã trùng và ngừng Category đang được tham chiếu. Sửa giá bằng quyền đúng, giữ độ chính xác VND. | `CategoryProductReferenceIT`, `ProductInventoryCreationIT`, test frontend. Còn ảnh form, lỗi conflict và số dư. |
+| Supplier và Customer — VERIFIED cô lập | MANAGER thao tác Supplier, SALES_STAFF có grant tạo/sửa Customer | Tạo/sửa hồ sơ thử nghiệm, kiểm tra đọc lại và quyền theo vai trò. Supplier inactive bị từ chối với tham chiếu ghi mới theo contract. | `PartnerReferenceIT`, `CustomerContactIT`, security/service tests. Còn ảnh danh sách và chi tiết theo role. |
+| Inventory Reports và Movement History — VERIFIED cô lập | MANAGER có bốn quyền đọc theo Reports; fixture có tồn và movement | Lọc tồn thấp/hết hàng, đọc lịch sử theo SKU/ngày và đối chiếu số lượng. | `ReportsOverviewIT`, `InventoryMovementReportIT`, `ReportsSecurityTest`. Còn đối chiếu bản demo với writer thực tế. |
+| Payment và Refund — MERGED, DISABLED/INTEGRATION_PENDING | SALES_STAFF có quyền đã xác minh, đơn mình lập, caller TV2 sẵn sàng | Ghi thu một phần, gửi lại cùng key, hoàn trong Cancel/Return và đối chiếu state, tiền và kho. | `PaymentRecordingIT`, `RefundWorkflowIT`. Còn E2E caller thật, demo UI và grant runtime. |
+| Revenue Reports — MERGED, DISABLED/INTEGRATION_PENDING | MANAGER có đủ hai grant, P07 chốt, writer TV2 sẵn sàng | Chọn kỳ bán, kỳ trả và kỳ hoàn. Kỳ trả giảm doanh thu một lần, kỳ chỉ hoàn không làm giảm lần nữa. | `RevenueReportIT`, `RevenuePeriodTest`. Còn đối soát DEP-008 qua writer thật và ảnh báo cáo bản demo. |
+
+Trạng thái VERIFIED ở bảng này chỉ áp dụng cho test mục tiêu, HTTP/MySQL cô lập và frontend test với API giả lập. Chưa thu hình demo. Các gate Payment và Revenue chỉ được bật trong môi trường cô lập để kiểm thử. Runtime rollout vẫn chờ quyết định và integration.
 
 - [ ] Login/logout, CSRF, quyền và thu hồi phiên; Staff theo role.
 - [ ] Category/Product và Supplier/Customer; Product mới có đúng một số dư 0.
