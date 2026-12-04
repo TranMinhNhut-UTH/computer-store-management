@@ -1,0 +1,156 @@
+# CSM — Release Tracker
+
+## 1. Release Goal
+
+Hoàn thành các luồng nghiệp vụ V1, chạy bản tích hợp để demo và chuẩn bị hồ sơ nộp. Giữ [implementation tracker](implementation-tracker.md) làm nguồn lịch sử và bằng chứng. P0/P1/P2 dưới đây là ưu tiên release. Mọi đề xuất thu hẹp scope V1 cần nhóm xác nhận.
+
+TV1 phụ trách Shared Foundation được giao, Identity/Security, Staff, Catalog, Partners, Reports và tích hợp TV1. TV1 sở hữu toàn bộ PAY-001 (Payment) và PAY-002 (Refund), cùng Reports/DEP-008 và tích hợp TV1. Đây là phân công execution do người dùng quyết định cho giai đoạn release rush, thay thế phân công cũ trong tracker lịch sử. Kế hoạch đã có thể triển khai theo quyết định này. TV2 giữ Sales, Returns, Inventory, Purchasing, Stocktake, Adjustment và FND-008–011. Căn cứ [README](../README.md), tracker gốc và phân lớp module hiện có. Hai bên phối hợp qua contract; mỗi bên triển khai module mình.
+
+Trạng thái: **DONE** đủ evidence nghiệm thu, **READY** có thể bắt đầu, **IN_PROGRESS** đã làm một phần, **BLOCKED** có điều kiện chặn, **VERIFY** có implementation cần xác minh, **DEFERRED** đề xuất hoãn hoặc đã được nhóm xác nhận hoãn.
+
+## 2. Git Baseline
+
+| Mục | Snapshot |
+|---|---|
+| Workspace / origin | `C:/Code/computer-store-management` / `TranMinhNhut-UTH/computer-store-management` |
+| Workspace gốc | `main` tại `663a07b0ebcee3f324c4f75d4d7d0a7f6df44fe7`, upstream `origin/main`, ahead 1/behind 2. Ba thay đổi tài liệu gốc được giữ tại worktree chính. |
+| Baseline tích hợp | `integration/release-rush-sync` tại worktree `C:/Code/computer-store-management-release-rush-sync`. Merge `4f08ce7` giữ hai parent `663a07b` và `890beae`. P05 ở commit riêng `aabc77f`. |
+| Remote sau fetch / merge base | `890beaefe25b521194aaac16110e3dfe99ba5e40` / `dae041b26de8a9bf18aa6dc9eadb53c2865e5c54` |
+| Local only | `663a07b` bổ sung test UTC TV1. |
+| Uncommitted trước khảo sát | Hai file unstaged `docs/backend-conventions.md` và `docs/implementation-tracker.md` ghi nhận P05. Index trống. `docs/release-tracker.md` đã có dưới dạng untracked trước lượt cập nhật này. |
+| Remote đã tích hợp | `890beae` merge `55dd991`, cùng tree. `a834637` trước đó merge `5f6570c`, cùng tree; cả hai và `4874867` đã nằm trong lịch sử chung. Không tính hai merge là hai lần thay đổi tính năng. |
+
+Delta remote bổ sung sửa header DRAFT trên UI, lọc action hints, native row locks ở Product/Purchase/Inventory repositories, sửa fixture và thêm test, API doc và evidence Purchasing. Không có delta schema/migration. Delta remote và commit UTC local không giao nhau về đường dẫn. Commit P05 đối chiếu theo từng dòng FND-005, FND-007, DEP-003 và bổ sung mục lịch sử, giữ các trạng thái và bằng chứng Purchasing từ remote. Bản tích hợp sẵn sàng review trước khi đưa vào main.
+
+## 3. Completed / Available Features
+
+| Nhóm | Source và bằng chứng | Việc release còn lại |
+|---|---|---|
+| IAM-001–006 / Staff | API và UI login/logout, session revocation, đổi mật khẩu, tài khoản/role nhân viên. Có security/IT source và evidence smoke lịch sử theo tài liệu. Staff phụ thuộc cấu hình bật riêng; V10/V11 và V12 có rollout riêng. | VERIFY tài khoản/role, CSRF, thu hồi phiên và chức năng Staff trên bản demo. |
+| CAT-001/002, PAR-001/002 | API và UI Category/Product/Supplier/Customer; Product tạo Inventory balance 0 cùng transaction (DEP-001); Supplier guard đã được Purchase gọi; Customer guard sẵn cho Sales. Có service/security tests và evidence Category/Product/Customer theo các API docs. | VERIFY CRUD, lookup và role cần demo trên bản tích hợp. Sales phải gọi Customer guard. |
+| PUR-001/002, DEP-005 | Remote có API/UI Draft, sửa header/dòng, hủy DRAFT, confirm cùng transaction balance + `PURCHASE_IN`. Manager đọc, Warehouse thao tác theo contract. Remote tracker ghi DONE, 42 backend tests mục tiêu, 150 frontend tests và build PASS lịch sử. Operator báo smoke, rollback và confirm đồng thời PASS trên MariaDB 10.4.32; `PurchaseWorkflowIT` MySQL mới nhất chưa chạy theo tracker remote. Full backend lịch sử có 1 lỗi `contextLoads` do thiếu `DB_URL`. | VERIFY tích hợp sau đồng bộ và trên DB đã chọn để demo. Tái sử dụng workflow hiện có. Xem `docs/purchasing-api.md` trên remote. |
+| INV-001/002 | API/UI balance và ledger đọc, capability server và permission riêng. Có `InventoryReadServiceTest`, API frontend tests và smoke lịch sử do operator xác nhận. | VERIFY balance/ledger phản ánh chứng từ sau các luồng ghi. |
+| RPT-001 hiện có | Overview, tồn hiện tại/tồn thấp/hết hàng, lịch sử biến động và lookup tồn Product. Có Reports UI/API, `ReportsOverviewIT` và `InventoryMovementReportIT`. | VERIFY dữ liệu thật. Doanh thu và số bán/trả chưa có. |
+
+Source các nhóm trên có ở cả hai ref, ngoại trừ delta remote và test UTC local ở mục 2. Không có test hoặc smoke mới trên snapshot kết hợp trong đợt lập kế hoạch.
+
+## 4. Ownership Allocation và Critical Path
+
+### Phân công release
+
+Đã đối chiếu toàn bộ 21 remote heads, lịch sử và đường dẫn chưa vào main, các PR head, và danh sách PR mở (0). Nhánh TV2 `feature/inventory-foundation` ở `55dd991` đã nằm trong `origin/main`. `feature/tv1-inventory-history` là Reports đọc của TV1. Purchase có evidence hoàn thành. Sales, Payment/Refund, Returns và Stocktake/Adjustment có schema/entity/repository hoặc primitive kho, chưa thấy workflow riêng trên các ref công khai đã kiểm tra. Phần chưa push của TV2 không thể quan sát qua Git. Người dùng chấp nhận giả định lập kế hoạch rằng không có implementation PAY chưa push. Phân công này chưa được TV2 xác nhận.
+
+| Candidate | Giá trị và điều kiện | Phân công release |
+|---|---|---|
+| PAY-001/002 | P0 trên đường tới Cancel/Return. Persistence sẵn, chưa thấy service/API/UI/test workflow. Có thể làm ghi nhận thu và tính số dư với fixture đơn trước, nối refund sau. | **TV1 phụ trách cả cụm theo phân công release.** |
+| SAL-001/002 | P0, provider trung tâm. Draft có thể bắt đầu nhưng Confirm/Cancel cần writer kho, cùng lifecycle và bảo vệ lần lặp. | TV2 giữ cụm Sales, tránh chia người sở hữu một lifecycle. |
+| RET-001 | P0 nhưng cần đơn COMPLETED, đã thu đủ, P07, refund và restock. | TV2 giữ Returns. |
+| INV-003/004 | P0 có thể đi song song với Sales, nhưng cần cùng lock protocol kho và tích hợp với các writer. Chưa thấy feature branch riêng. | TV2 giữ cụm này theo phân công release. |
+
+**Boundary PAY:** TV1 sở hữu service/API ghi nhận thu, projection đã thu/còn thu, UI panel thanh toán và test PAY; triển khai refund nội bộ theo payment gốc, giữ lịch sử, dùng cùng transaction do Cancel/Return của TV2 sở hữu. Void chỉ theo rule ghi nhầm chưa thu và quyền được duyệt. TV2 sở hữu order/return state, Customer guard, stock movement/reversal/restock, UI đơn/trả. Không có refund CRUD độc lập, gateway hay refactor cả package Sales. Các điểm phối hợp là route/security/capability, vị trí gắn panel vào Sales UI, order lock rồi payment locks theo thứ tự thống nhất và contract lỗi. Provider truyền ID/actor/time từ server, cùng transaction, kiểm tra khoản thu/phần refund còn lại và chống ghi lặp. Nếu phát hiện code PAY chưa xuất hiện trong khảo sát, đối chiếu trước khi ghi chồng và tích hợp phần phù hợp.
+
+### Critical path
+
+1. Đồng bộ source và chọn runtime demo. Xác nhận role/permission và triển khai có kiểm soát cho từng luồng; permission mới phải qua phê duyệt và read-back trước khi demo.
+2. Product + Customer guard + Inventory → Sales Draft/Confirm → Stock Out. Đây là nhánh mới dài nhất. Product + Supplier guard → Purchasing → Stock In đã có, dùng để kiểm tra tích hợp và tạo tồn theo quy trình demo.
+3. TV1 xây Payment và refund contract song song với TV2 xây Sales Draft/Confirm. Nối Payment vào Sales → Complete/Cancel → Return/Refund. Hủy CONFIRMED đã thu tiền cần đảo kho và refund nguyên tử. Return dùng đơn COMPLETED đã thanh toán đủ; chỉ restock lượng bán lại được.
+4. TV1 chuẩn bị DEP-008 qua fixtures theo mục 11 song song với các writer. Dữ liệu thật từ Sales/Payment/Returns và quyết định P07 mở khóa nghiệm thu Reports.
+5. Stocktake/Adjustment có thể làm song song về thiết kế và UI; phải dùng cùng khóa balance với các writer và kiểm tra tương tranh trước nghiệm thu. Smoke tổng, demo và nộp dựa trên một revision tích hợp.
+
+## 5. P0 — Required Release Tasks
+
+| Task/Ref | Công việc còn lại | Owner | Dependency | Status | Acceptance criteria |
+|---|---|---|---|---|---|
+| **Phase 1 — Baseline, synchronization, unblock** | | | | | |
+| Git baseline | Đưa hai dòng lịch sử vào một bản tích hợp; giữ nội dung P05 và evidence Purchasing | TV1 + TV2 | Hai ref mục 2 và worktree P05 | READY | Cả hai lịch sử có mặt, P05 và bằng chứng remote còn đủ, ghi SHA dùng cho demo. |
+| DEP-002 / Runtime demo | Xác nhận DB đích, cấu hình Staff/session và rollout quyền cần cho các ca bắt buộc | TV1 Security + TV2 xác nhận quyền module | Runbook, matrix và quyết định mục 9 | READY | Schema/permission đúng bản chạy; các role được phép thao tác đúng, vai trò khác bị từ chối; startup không tự chạy rollout có kiểm soát. |
+| **Phase 2 — Core business completion** | | | | | |
+| SAL-001 / SAL-002 / DEP-006 | Xây API/UI Draft, tra cứu, Confirm và Stock Out. Sales hiện có entity/repository và primitive Inventory, chưa thấy caller/API/UI Sales | TV2 | Product, Customer guard, Inventory | READY | Sửa DRAFT, tích hợp guard khi chọn khách, snapshot giá, đủ tồn mới confirm, balance + ledger + trạng thái atomic; thất bại/confirm lặp không làm lệch tồn. |
+| PAY-001 | Ghi nhận thu offline và số dư theo đơn; làm service/test với fixture trước khi gắn panel vào Sales | TV1 | Schema sẵn; nối order lock/panel và duyệt grant khi tích hợp | READY | Thu từng phần/đủ, từ chối thu vượt hoặc trạng thái không hợp lệ, role/CSRF đúng, void nhầm chỉ khi đủ điều kiện; giữ lịch sử. |
+| PAY-002 | Xây refund nội bộ và nối Cancel/Return | TV1 refund, TV2 caller | PAY-001, order/payment locks, refund grant | READY cho core, tích hợp chờ caller/grant | Refund có payment gốc, đúng phần còn hoàn, đúng tổng return/cancel, không ghi lặp; rollback cùng trạng thái và kho. |
+| SAL-002 Complete/Cancel | Hoàn tất khi bàn giao và hủy theo trạng thái | TV2 | Sales Confirm, PAY-002, gate Complete/Refund | BLOCKED phần tích hợp | DRAFT hủy không movement; CONFIRMED trước bàn giao đảo toàn bộ SALE_OUT và refund cùng transaction; COMPLETED không hủy. |
+| RET-001 / DEP-007 | Xây API/UI trả hàng và nối restock/refund. Hiện có persistence và primitive, chưa thấy caller/API/UI | TV2 | Sales hoàn tất, thanh toán đủ, quyền và P07 | BLOCKED | Áp dụng 7 ngày lịch, không vượt lượng còn được trả; giá gốc, restock hợp lệ, refund/status/ledger atomic; không ghi hai lần. |
+| INV-003/004 / DEP-007 | Xây luồng kiểm kê, đếm, đề xuất và duyệt điều chỉnh. Có persistence, kiểm tra khóa SKU và primitive adjustment; chưa thấy API/UI | TV2 | Inventory locks; quyết định reject/cancel khi cần | READY | Snapshot/đếm không đổi tồn; khóa đúng SKU; đề xuất có lý do, không tự duyệt; duyệt cập nhật balance + movement atomic; kiểm tra cạnh tranh với writer. |
+| **Phase 3 — Cross-module integration** | | | | | |
+| PUR-001/002 / DEP-005 | Smoke Purchase sau đồng bộ, gồm Product/Supplier lookup và quyền | TV2, TV1 hỗ trợ lookup/quyền | Baseline và runtime demo | VERIFY | Warehouse sửa DRAFT và confirm nhiều dòng; Manager chỉ đọc; tồn/ledger đúng một lần và kiểm tra rollback với DB đích. |
+| RPT-001 / DEP-008 | Chuẩn bị query/projection và fixture theo working contract; sau đó đối soát dữ liệu provider | TV1 Reports, TV2 Sales/Returns, TV1 PAY | Mục 11; runtime chờ provider và P07 | READY cho fixture, tích hợp chờ provider/P07 | Manager xem dữ liệu đã ghi nhận; tất cả ca mục 11 khớp và không đếm trùng. |
+| **Phase 4 — Release verification and submission** | | | | | |
+| Integration Smoke Test | Chạy checklist trên một revision và DB test/demo đã thống nhất; lưu kết quả theo ca | TV1 + TV2 theo module | Các luồng P0 và runtime demo | VERIFY | HTTP/UI, role, persistence, rollback/concurrency thiết yếu có evidence; backend target tests, frontend tests/build và khởi động từ hướng dẫn đạt. |
+| Submission Package | Cập nhật hướng dẫn theo runtime thực, hoàn thiện báo cáo và minh chứng; tổng hợp Drive sau khi nhóm xác nhận yêu cầu | TV1 + TV2 theo module | Có thể dựng khung ngay; evidence cuối cần bản tích hợp | READY | Người khác chạy lại được, đủ hồ sơ yêu cầu, phân công rõ, không có secrets. |
+
+## 6. P1 — If Time Allows
+
+| Task/Ref | Công việc | Owner | Lý do chưa bắt buộc |
+|---|---|---|---|
+| CAT/PAR/IAM | Bổ sung smoke browser cho role phụ ngoài kịch bản nghiệm thu chính | TV1 | Kiểm tra role thiết yếu vẫn nằm ở P0. |
+| PUR/INV | Tăng coverage lỗi UI và kiểm tra runtime DB thứ hai nếu DB đó không dùng để nghiệm thu | TV2 | Ưu tiên chạy trọn vẹn trên DB demo đã chọn. |
+
+## 7. P2 — Deferred Technical Backlog
+
+| Task/Ref | Nội dung hoãn | Lý do | Điều kiện cần xem xét lại |
+|---|---|---|---|
+| FND-004–007 / DEP-003 | Chuẩn hóa diện rộng API cũ, error catalog, P10 OSIV/package, P11 normalization/PATCH chung | Đề xuất hoãn. P05 pagination và JSON numeric đã duyệt vẫn áp dụng cho API mới/phần chưa bị ràng buộc tương thích. | Có lỗi contract cụ thể chặn core flow hoặc sau release. |
+| FND-003 / DEP-004 | Audit UTC toàn hệ thống | Đề xuất hoãn audit rộng; kiểm tra timestamp và bảo toàn dữ liệu của các writer mới vẫn P0. | Có lỗi thời gian thực tế hoặc chuẩn bị nghiệm thu mở rộng. |
+| Cải tiến chung | Refactor lớn, tối ưu chưa có số đo, polish UI, target coverage tổng | Đề xuất hoãn để dành thời gian cho workflow, demo và minh chứng. | Có bottleneck/lỗi cụ thể ảnh hưởng nghiệm thu hoặc sau release. |
+
+## 8. TV1 / TV2 Execution Queue
+
+- **TV1:** PAY-001 core → tích hợp transaction/lock, API/UI và permissions → PAY-002 core rồi nối Cancel/Return → DEP-008 và Reports doanh thu/số bán/trả → verification, E2E và submission. Chuẩn bị fixture/projection song song khi không làm chậm PAY.
+- **TV2:** Sales Draft/Confirm và Stock Out → Complete/Cancel nối PAY → Returns nối refund/restock → Stocktake/Adjustment → xác minh Inventory primitives, Purchasing smoke và E2E. Sửa các primitive trước khi caller tương ứng được nghiệm thu. Chuẩn bị các task độc lập và fixture provider song song.
+
+**Git workflow:** triển khai từng nghiệp vụ trên feature branch từ main mới nhất đã tích hợp. Dùng `feature/tv1-payment`, `feature/tv1-refund`, `feature/tv1-revenue-reports` khi bắt đầu từng cụm. Fetch thường xuyên, commit nhỏ theo scope, test/review rồi merge sớm khi đạt acceptance. Không force push, gộp nghiệp vụ độc lập hoặc đổi quyền sở hữu phần việc của thành viên còn lại.
+
+## 9. Blockers and Decisions Needed
+
+| Blocker | Task bị ảnh hưởng | Người xử lý | Điều kiện unblock |
+|---|---|---|---|
+| Bản tích hợp chưa vào main | Baseline các feature branch | TV1 | Review `integration/release-rush-sync` và bảo toàn ba file gốc trước khi fast-forward main trong lượt riêng. |
+| Grant runtime và các gate provisional | Complete, refund, void và reject/cancel ở nơi scope yêu cầu | TV1 Security + TV2 xác nhận nghiệp vụ | Chốt actor/scope tối thiểu cho `SALE_COMPLETE`, `REFUND_CREATE` và các quyền còn thiếu của kịch bản cam kết; xác minh grant thực tế và rule ownership chứng từ cần áp dụng. Route/capability hiện có không chứng minh grant trên DB demo. |
+| Ranh giới 7 ngày lịch và contract kỳ báo cáo | RET-001, RPT-001 | TV1 + TV2 | Chốt timezone, mốc đầu/cuối kỳ, timestamp tính doanh thu/return và bộ dữ liệu đối soát theo P07/DEP-008. |
+| Bốn primitive ghi kho còn thiếu bằng chứng persist | SAL-002, RET-001, INV-004 | TV2 | `InventoryOperationsServiceImpl.applySaleOut`, `applyReturnIn`, `applyAdjustment`, `applySaleCancel` đều thiếu gán `createdAt` trước save, khác `applyPurchaseIn`. Entity và V1 yêu cầu NOT NULL, không có default hoặc auditing tìm thấy. Đây là lỗi source ở đường persist mới; runtime chưa chạy và chưa có caller production cho bốn đường này. TV2 sửa và kiểm tra persist/rollback khi nối Confirm, Return, Adjustment và Cancel. PAY core không ghi kho; refund tích hợp phụ thuộc rollback của caller. |
+| Kết quả khác nhau theo môi trường | Smoke và demo | TV1 + TV2 | Chốt MySQL/MariaDB dùng để nộp, kiểm tra startup, history/rollout, grants và lock SQL trên đúng runtime. |
+
+## 10. Sales–Payment Integration Contract
+
+- **Input và số dư:** dùng ID `sales_order.id` (decimal string qua API), đọc `status` và `total_amount` từ order dưới khóa. Matrix G5 cho phép ghi thu ở CONFIRMED/COMPLETED, từ chối DRAFT/CANCELLED. Chỉ nhận VND nguyên đồng dương trong miền DECIMAL(19,0) và phương thức V1. Bản ghi mới là RECORDED. Paid gross = tổng RECORDED; paid net = gross trừ refund; outstanding = total_amount trừ giá trị return CONFIRMED và paid net. Dùng trạng thái UNPAID/PARTIALLY_PAID/PAID suy ra theo design; CANCELLED là NOT_APPLICABLE. Từ chối amount vượt outstanding trước khi ghi. VOIDED chỉ dành cho bản ghi nhầm khi chưa nhận tiền, theo quyền riêng.
+- **Transaction và khóa — WORKING_ASSUMPTION:** PAY-001 khóa order trước khi đọc aggregate và ghi payment trong cùng transaction. Cancel/Return của TV2 sở hữu transaction; PAY-002 tham gia transaction đó. Chốt cùng thứ tự khóa order → các payment liên quan theo ID tăng, đối chiếu với thứ tự khóa kho của caller trước khi nối. Không dùng transaction riêng để refund. Xác minh aggregate dưới khóa, unique payment_no/refund_no, và guard trạng thái/chống ghi lặp của caller. Số chứng từ duy nhất không tự chống được retry tạo chứng từ mới. Correlation của retry PAY còn INTEGRATION_PENDING, không tự loại hai khoản thu hợp lệ chỉ vì cùng số tiền.
+- **Complete/Cancel/Return:** Complete dựa vào bàn giao, không phụ thuộc đã thu đủ. Cancel CONFIRMED trước bàn giao hoàn toàn bộ tiền thực thu còn phải hoàn và đảo toàn bộ movement. Refund dương, liên kết payment gốc, tối đa phần gốc chưa hoàn. Refund khi cancel có return_id null; refund khi trả hàng liên kết đúng return cùng order và tổng khớp giá trị dòng trả. Kiểm tra quyền chuyển trạng thái và quyền refund trước mutation theo policy đã duyệt. Nếu có lỗi, trạng thái, tiền, balance và ledger rollback cùng nhau.
+- **Thời gian và actor — INTEGRATION_PENDING:** writer ghi UTC bằng UtcTimeProvider cho paid_at/created_at/updated_at; refund ghi refunded_at/created_at; void ghi voided_at khi áp dụng. Actor lấy từ server. TV2 cung cấp completed_at/cancelled_at của order và confirmed_at của return trong cùng transaction với chuyển trạng thái. Test hợp đồng với fixtures trước và xác minh trên writer thật khi tích hợp.
+
+## 11. DEP-008 — Working Reporting Contract
+
+| Điều khoản | Mức độ | Contract |
+|---|---|---|
+| Doanh thu | CONFIRMED | Gross trước hàng trả = tổng `sales_order.total_amount` của COMPLETED; DRAFT/CONFIRMED/CANCELLED bị loại. V1 không có discount. Net = gross trừ giá trị return CONFIRMED (`quantity × unit_refund_amount`); không trừ cash refund lần nữa. Hoàn tất theo bàn giao, độc lập việc đã thu đủ. |
+| Thu, hoàn, còn phải thu | CONFIRMED | Thu = tổng payment RECORDED, bỏ VOIDED; hoàn = tổng `payment_refund.amount` đã ghi; thực thu ròng = thu − hoàn. Dư phải thu theo đơn đủ điều kiện = (giá trị đơn − hàng trả CONFIRMED) − thực thu ròng. CANCELLED có payment status NOT_APPLICABLE. Không thêm KPI công nợ/cash vào Reports V1 nếu scope chưa duyệt; dùng số này để đối soát. |
+| Số lượng | CONFIRMED / WORKING_ASSUMPTION | Số bán lấy line của COMPLETED, số trả lấy toàn bộ quantity của return CONFIRMED, không dùng restock_quantity làm số trả. Net units = bán − trả. Đề xuất nhóm theo product_id, SKU/tên hiển thị dùng snapshot phù hợp; group theo category chưa cần cho P0 và không có snapshot category trên dòng bán. |
+| Kỳ báo cáo | WORKING_ASSUMPTION | Asia/Ho_Chi_Minh, từ đầu ngày đầu kỳ đến đầu ngày sau ngày cuối kỳ, chuyển UTC, [start,end). Sale theo completed_at; return theo confirmed_at; nếu đối soát dòng tiền theo kỳ, dùng paid_at và refunded_at. Return kỳ sau làm giảm kỳ sau, cash refund kỳ khác không làm đổi doanh thu. P07 vẫn mở, kể cả mốc 7 ngày lịch của Return. Giữ date filter release sau khi chốt. |
+| Schema/provider | IMPLEMENTED / INTEGRATION_PENDING | V1 có `sales_order(id,status,completed_at,total_amount)` → `sales_order_item(order_id,product_id,sku_snapshot,product_name_snapshot,quantity,unit_price,line_total)`. `sales_return(order_id,status,confirmed_at)` → `sales_return_item(return_id,sales_order_item_id,quantity,restock_quantity,unit_refund_amount)`. `payment(order_id,status,amount,paid_at)` → `payment_refund(payment_id,return_id,amount,refunded_at)`; return_id có thể null khi hủy đơn. TV2 sở hữu snapshot/trạng thái/ngày Sales/Returns; TV1 PAY sở hữu thu/hoàn. Cần xác nhận writer ghi các facts đúng lúc trong cùng transaction trước khi dùng dữ liệu thật. |
+| Aggregation | WORKING_ASSUMPTION | Aggregate order, return lines, thu và hoàn riêng ở đúng grain rồi nối hoặc UNION theo kỳ/ID; không join thẳng nhiều bảng one-to-many. Tiền VND nguyên đồng, quantity nguyên đơn vị sản phẩm, ID/tiền/quantity trả chuỗi theo P05. Chỉ fixture tách biệt trong giai đoạn chuẩn bị. |
+
+**Ca đối soát:** Đơn COMPLETED 2 × 100 → gross/net 200, bán 2. Đơn CONFIRMED hoặc CANCELLED → doanh thu và số bán 0; refund hủy chỉ xuất hiện ở đối soát tiền. Thu 80 trên đơn vừa hoàn tất trị giá 200 → thu 80, còn 120, doanh thu vẫn 200; payment VOIDED bị loại. Một return CONFIRMED 1 × 100 trên đơn đủ điều kiện → giảm 100, trả 1 dù restock 0, refund 100 không giảm thêm. Trả toàn bộ cùng kỳ → net và net units bằng 0. Bán kỳ A, xác nhận trả kỳ B, hoàn tiền kỳ C → A +200, B giảm theo giá trị trả, C chỉ đổi dòng tiền. Kỳ rỗng → tổng 0/danh sách rỗng. Nhiều payment và nhiều return lines → mỗi order, sale line, return line và refund chỉ được cộng một lần. Test biên đúng start được tính, đúng end sang kỳ kế.
+
+**Cổng tích hợp:** xác nhận order lock và transaction owner trước nối PAY; kiểm tra rollback/cạnh tranh và ledger trên DB tách biệt; xác nhận P07 và đối soát Reports với dữ liệu writer thật; smoke role/UI trên cùng revision trước chốt gói nộp.
+
+## 12. Release Verification Checklist
+
+- [ ] Login/logout, CSRF, quyền và thu hồi phiên; Staff theo role.
+- [ ] Category/Product và Supplier/Customer; Product mới có đúng một số dư 0.
+- [ ] Purchase Draft/Confirm; Stock In đúng số, ledger đúng nguồn, rollback và chống confirm lặp.
+- [ ] Sales Draft/Confirm; Stock Out đúng số và không bán vượt tồn.
+- [ ] Payment/Complete/Cancel; refund và đảo kho đúng khi áp dụng.
+- [ ] Returns/Refunds đúng điều kiện, lượng, giá và restock.
+- [ ] Stocktake/Adjustment đúng scope và khóa SKU.
+- [ ] Báo cáo tồn và doanh thu/số bán/trả khớp dữ liệu thật.
+- [ ] Backend tests cần thiết PASS, frontend tests và production build PASS.
+- [ ] Demo UI trên role thật của môi trường demo; không còn lỗi nghiêm trọng về bảo mật/dữ liệu.
+- [ ] Revision tích hợp có trên main và có thể chạy lại từ hướng dẫn.
+
+## 13. Submission Checklist
+
+Danh sách dự kiến. Nhóm đối chiếu yêu cầu nộp thực tế trước khi chốt.
+
+- [ ] Source tích hợp, README/hướng dẫn chạy và setup DB/migration theo runtime demo.
+- [ ] Yêu cầu/phạm vi, kiến trúc, thiết kế DB/ERD và báo cáo đồ án.
+- [ ] Ảnh/video minh chứng nghiệp vụ, test evidence và phân công/đóng góp.
+- [ ] Rà soát file nộp và secrets; tổng hợp source, tài liệu và minh chứng lên Google Drive.
