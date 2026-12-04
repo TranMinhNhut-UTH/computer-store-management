@@ -2,6 +2,7 @@ package com.computerstore.computer_store_backend.inventory.repository;
 
 import com.computerstore.computer_store_backend.inventory.entity.InventoryTransaction;
 import com.computerstore.computer_store_backend.inventory.entity.InventoryTransactionType;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,6 +29,17 @@ public interface InventoryTransactionRepository extends JpaRepository<InventoryT
 
     boolean existsByReversalOfTransactionId(Long reversalOfTransactionId);
     Optional<InventoryTransaction> findByReversalOfTransactionId(Long reversalOfTransactionId);
+
+    @Query("""
+            select t from InventoryTransaction t
+            join fetch t.salesOrderItem i
+            join fetch t.product
+            join fetch t.recordedBy
+            where i.order.id = :orderId and t.transactionType = :type
+            order by t.product.id, i.id
+            """)
+    List<InventoryTransaction> findSaleOutsByOrderId(
+            @Param("orderId") long orderId, @Param("type") InventoryTransactionType type);
 
     @Query(value = "select t from InventoryTransaction t "
             + "join fetch t.product p join fetch t.recordedBy u "

@@ -94,6 +94,26 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test void salesOrderRoutesRequireAuthenticationAndCsrfForWrites() throws Exception {
+        mvc.perform(get("/api/v1/sales-orders")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/sales-orders").with(user("fixture")))
+                .andExpect(status().isOk()).andExpect(content().string("sales order fixture"));
+        mvc.perform(get("/api/v1/sales-orders/1").with(user("fixture")))
+                .andExpect(status().isOk()).andExpect(content().string("sales order fixture"));
+        mvc.perform(post("/api/v1/sales-orders").with(user("fixture")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/sales-orders").with(user("fixture")).with(csrf()))
+                .andExpect(status().isOk()).andExpect(content().string("sales order create fixture"));
+        mvc.perform(post("/api/v1/sales-orders/1/complete").with(user("fixture")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/sales-orders/1/complete").with(user("fixture")).with(csrf()))
+                .andExpect(status().isOk()).andExpect(content().string("sales order transition fixture"));
+        mvc.perform(post("/api/v1/sales-orders/1/cancel").with(user("fixture")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/sales-orders/1/cancel").with(user("fixture")).with(csrf()))
+                .andExpect(status().isOk()).andExpect(content().string("sales order transition fixture"));
+    }
+
     @Test void staffRoutesAndCapabilityAreClosedByDefault() throws Exception {
         var roles = context.getBean(RoleResolutionService.class);
         reset(roles);
@@ -246,7 +266,7 @@ class SecurityConfigTest {
     @EnableWebSecurity
     @Import({SecurityConfig.class, ApiAuthenticationEntryPoint.class, ApiAccessDeniedHandler.class,
             EmployeeUserDetailsService.class, HealthController.class, PrivateFixture.class,
-            InventoryReadFixture.class,
+            InventoryReadFixture.class, SalesOrderFixture.class,
             UserDetailsServiceAutoConfiguration.class, UiCapabilitiesController.class})
     static class FixtureConfig {
         @Bean RoleResolutionService roles() { return mock(RoleResolutionService.class); }
@@ -260,6 +280,16 @@ class SecurityConfigTest {
     static class InventoryReadFixture {
         @GetMapping({"/api/v1/inventory/balances", "/api/v1/inventory/movements"})
         String read() { return "inventory read fixture"; }
+    }
+
+    @RestController
+    static class SalesOrderFixture {
+        @GetMapping({"/api/v1/sales-orders", "/api/v1/sales-orders/{id}"})
+        String read() { return "sales order fixture"; }
+        @PostMapping("/api/v1/sales-orders")
+        String create() { return "sales order create fixture"; }
+        @PostMapping({"/api/v1/sales-orders/{id}/complete", "/api/v1/sales-orders/{id}/cancel"})
+        String transition() { return "sales order transition fixture"; }
     }
 
     @RestController

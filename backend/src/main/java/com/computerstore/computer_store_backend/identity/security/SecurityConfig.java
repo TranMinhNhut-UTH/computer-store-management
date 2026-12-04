@@ -91,6 +91,14 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.PUT, "/api/v1/purchases/{id}",
                                     "/api/v1/purchases/{id}/items/{itemId}").authenticated()
                             .requestMatchers(HttpMethod.DELETE, "/api/v1/purchases/{id}/items/{itemId}").authenticated();
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/sales-orders", "/api/v1/sales-orders/{id}")
+                            .authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/sales-orders", "/api/v1/sales-orders/{id}/confirm",
+                                    "/api/v1/sales-orders/{id}/complete", "/api/v1/sales-orders/{id}/cancel",
+                                    "/api/v1/sales-orders/{id}/items").authenticated()
+                            .requestMatchers(HttpMethod.PUT, "/api/v1/sales-orders/{id}",
+                                    "/api/v1/sales-orders/{id}/items/{itemId}").authenticated()
+                            .requestMatchers(HttpMethod.DELETE, "/api/v1/sales-orders/{id}/items/{itemId}").authenticated();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/inventory/balances",
                                     "/api/v1/inventory/movements")
                             .authenticated();

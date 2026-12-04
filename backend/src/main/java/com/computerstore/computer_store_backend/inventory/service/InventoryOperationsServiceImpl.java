@@ -28,12 +28,8 @@ import java.util.stream.Collectors;
 /**
  * FND-008/009/010/011 — implementation thật của InventoryOperationsService.
  *
- * Chỉ applyPurchaseIn() đã implement đầy đủ ở lần này. 4 method còn lại ném
- * UnsupportedOperationException có chủ đích, để class compile/merge được theo từng
- * phần thay vì chờ viết xong cả 5 operation cùng lúc:
- *   - applySaleOut: chờ nhóm chốt phương án A/B (FND-009 §4) trước khi dùng
- *     findAllByProductIdInForUpdate.
- *   - applyReturnIn, applyAdjustment, applySaleCancel: làm ở các bước kế tiếp.
+ * Các movement đều thực hiện trong transaction của caller, khóa balance và kiểm tra
+ * restriction đang mở trước khi đổi tồn hoặc ghi ledger.
  *
  * Propagation.REQUIRED mặc định — luôn tham gia transaction của Service gọi
  * (Purchase/Sales/Return/Adjustment), không bao giờ REQUIRES_NEW.
@@ -164,6 +160,7 @@ public class InventoryOperationsServiceImpl implements InventoryOperationsServic
             txn.setQuantityDelta(delta);
             txn.setQuantityAfter(newQuantity);
             txn.setOccurredAt(occurredAt);
+            txn.setCreatedAt(occurredAt);
             txn.setRecordedBy(appUserRepository.getReferenceById(actor.userId()));
             txn.setSalesOrderItem(item);
 
@@ -210,6 +207,7 @@ public class InventoryOperationsServiceImpl implements InventoryOperationsServic
         txn.setQuantityDelta(restockQuantity);
         txn.setQuantityAfter(newQuantity);
         txn.setOccurredAt(occurredAt);
+        txn.setCreatedAt(occurredAt);
         txn.setRecordedBy(appUserRepository.getReferenceById(actor.userId()));
         txn.setSalesReturnItem(sourceItem);
 
@@ -302,6 +300,7 @@ public class InventoryOperationsServiceImpl implements InventoryOperationsServic
         txn.setQuantityDelta(restoreQuantity);
         txn.setQuantityAfter(newQuantity);
         txn.setOccurredAt(occurredAt);
+        txn.setCreatedAt(occurredAt);
         txn.setRecordedBy(appUserRepository.getReferenceById(actor.userId()));
         txn.setReversalOfTransaction(originalSaleOut); // 4 source FK khác đều null — đúng CHECK ck_inventory_transaction_source
         txn.setReversalReason(reversalReason);
