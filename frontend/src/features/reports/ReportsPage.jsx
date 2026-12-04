@@ -172,20 +172,23 @@ function InventoryMovementReport() {
   </Card>
 }
 
-export function ReportsPage({ permissions = [] }) {
+export function ReportsPage({ permissions = [], overviewAccess = true }) {
   const [request, setRequest] = useState({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const canViewRevenue = permissions.includes('REPORT_REVENUE_READ') && permissions.includes('REPORT_SALES_READ')
 
   useEffect(() => {
+    if (overviewAccess !== true) return undefined
     const controller = new AbortController()
     reportsClient.getOverview({ signal: controller.signal }).then(
       data => { if (!controller.signal.aborted) setRequest({ phase: 'ready', data }) },
       error => { if (!controller.signal.aborted) setRequest({ phase: 'error', status: error.status }) },
     )
     return () => controller.abort()
-  }, [attempt])
+  }, [attempt, overviewAccess])
 
-  const { phase, data, status } = request
+  const { phase, data, status } = overviewAccess === true ? request
+    : overviewAccess === false ? { phase: 'error', status: 403 } : { phase: 'loading' }
 
   function retry() {
     setRequest({ phase: 'loading' })
@@ -193,9 +196,11 @@ export function ReportsPage({ permissions = [] }) {
   }
 
   return <section className="reports-page">
-    <PageHeader title="Báo cáo" description="Tổng hợp danh mục, sản phẩm và đối tác." />
-    {phase === 'loading' && <Card><LoadingState label="Đang tải báo cáo…" /></Card>}
-    {phase === 'error' && <Card><ListError status={status} onRetry={retry}
+    <PageHeader title="Báo cáo" description={overviewAccess === false && canViewRevenue
+      ? 'Theo dõi doanh thu, số lượng bán và trả.' : 'Tổng hợp danh mục, sản phẩm và đối tác.'} />
+    {phase === 'loading' && (!canViewRevenue || overviewAccess === true) && <Card><LoadingState label="Đang tải báo cáo…" /></Card>}
+    {phase === 'error' && !(status === 403 && canViewRevenue) && <Card><ListError status={status}
+      onRetry={overviewAccess === true ? retry : undefined}
       message={reportError(status, 'Không thể tải báo cáo.')} /></Card>}
     {phase === 'ready' && <>
       <div className="reports-kpis" aria-label="Tổng số theo nhóm">
@@ -221,11 +226,11 @@ export function ReportsPage({ permissions = [] }) {
       </Card>
       <InventoryReport />
       <InventoryMovementReport />
-      {permissions.includes('REPORT_REVENUE_READ') && permissions.includes('REPORT_SALES_READ')
-        ? <RevenueReportPanel /> : <Card className="reports-breakdown">
+      {!canViewRevenue && <Card className="reports-breakdown">
         <h2>Số liệu chưa khả dụng</h2>
         <p className="csm-muted">Doanh thu, số bán và trả hàng đang chờ tích hợp dữ liệu giao dịch.</p>
       </Card>}
     </>}
+    {canViewRevenue && <RevenueReportPanel />}
   </section>
 }

@@ -53,7 +53,9 @@ export function AppLayout({ user, onLogout, onChangePassword, changingPassword, 
   const [capabilityAttempt, setCapabilityAttempt] = useState(0)
   const permissions = capabilities.userId === user.userId ? capabilities.permissions : []
   const [reportAccess, setReportAccess] = useState(null)
-  const canViewReports = reportAccess?.userId === user.userId && reportAccess.allowed
+  const overviewAccess = reportAccess?.userId === user.userId ? reportAccess.allowed : null
+  const canViewRevenue = permissions.includes('REPORT_REVENUE_READ') && permissions.includes('REPORT_SALES_READ')
+  const canViewReports = overviewAccess === true || canViewRevenue
   const canBrowse = canViewReports || navigationGroups.some(group =>
     group.items.some(item => item.permission && permissions.includes(item.permission)))
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -128,6 +130,7 @@ export function AppLayout({ user, onLogout, onChangePassword, changingPassword, 
         {error && <div className="message message-error" role="alert">{error}</div>}{notice && <p className="message message-success" role="status">{notice}</p>}
         {selectedId === 'account-security' ? <AccountSecurityPage onChangePassword={onChangePassword} disabled={changingPassword || loggingOut} />
           : BusinessPage ? <BusinessPage permissions={permissions} currentUserId={user.userId}
+            overviewAccess={selectedId === 'reports' ? overviewAccess : undefined}
             canViewStock={selectedId === 'products' && permissions.includes('INVENTORY_READ')} /> : selectedId === 'overview' ? <>
           <PageHeader title={current.label} />
           <Card aria-label={current.label}>

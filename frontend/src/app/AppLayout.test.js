@@ -557,6 +557,17 @@ test('reports remain hidden when the server denies access, even when opened dire
   assert.equal(container.querySelector('.reports-kpi'), null)
 })
 
+test('both revenue capabilities open Revenue without requesting an unauthorized overview', async () => {
+  authenticated = true
+  capabilities = ['REPORT_REVENUE_READ', 'REPORT_SALES_READ']
+  await render()
+  await click(container.querySelector('[data-nav-id="reports"]'))
+  assert.ok(container.querySelector('#reports-revenue'))
+  assert.equal(container.querySelector('.reports-kpi'), null)
+  assert.equal(container.querySelector('.reports-page [role=alert]'), null)
+  assert.ok(!requests.some(request => request.url.endsWith('/reports/overview')))
+})
+
 test('authorized reports show loading then SQL response totals and remain reachable at 375px', async () => {
   authenticated = true
   reportAccess = true
