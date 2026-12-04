@@ -4,13 +4,16 @@ import com.computerstore.computer_store_backend.ComputerStoreBackendApplication;
 import com.computerstore.computer_store_backend.partners.SupplierPermissionRolloutIT.DisposableMysql;
 import com.computerstore.computer_store_backend.sales.entity.PaymentMethod;
 import com.computerstore.computer_store_backend.sales.service.PaymentService;
+import com.computerstore.computer_store_backend.sales.service.RefundService;
 import com.computerstore.computer_store_backend.shared.error.BusinessException;
 import com.computerstore.computer_store_backend.shared.error.ErrorCode;
 import java.nio.file.Path;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -26,6 +29,9 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static com.computerstore.computer_store_backend.partners.StaffManagementIT.expect;
@@ -134,6 +140,25 @@ class PaymentRecordingIT {
                         .outstandingAmount());
                 int port = ((WebServerApplicationContext) app).getWebServer().getPort();
                 verifyHttpAndRetries(db, port);
+                db.update("""
+                        INSERT INTO permission (code,name,created_at,updated_at)
+                        VALUES ('REFUND_CREATE','REFUND_CREATE',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                        """);
+                db.update("""
+                        INSERT INTO role_permission (role_id,permission_id,created_at)
+                        SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r CROSS JOIN permission p
+                        WHERE r.code='SALES_STAFF' AND p.code='REFUND_CREATE'
+                        """);
+                var refund = app.getBean(RefundService.class);
+                var tx = new TransactionTemplate(app.getBean(PlatformTransactionManager.class));
+                tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+                var denied = assertThrows(BusinessException.class, () -> asActor(actor,
+                        () -> tx.execute(status -> refund.refundForCancellation(1, "Provisional grant fixture"))));
+                assertEquals(ErrorCode.ACCESS_DENIED, denied.code());
+                assertEquals(0L, db.queryForObject("SELECT COUNT(*) FROM payment_refund", Long.class));
+                var sales = new StaffManagementIT.Session(port);
+                sales.login("payment.fixture");
+                expect(403, sales.write("POST", "/api/v1/sales-orders/1/refunds", Map.of()));
             }
             try (var app = SpringApplication.run(ComputerStoreBackendApplication.class,
                     "--spring.datasource.url=" + source.getURL(), "--spring.datasource.username=root",
@@ -170,7 +195,11 @@ class PaymentRecordingIT {
         manager.login("payment.manager");
         admin.login("payment.admin");
         other.login("payment.other");
+        assertEquals(Set.of("PAYMENT_READ", "PAYMENT_CREATE"), paymentCapabilities(sales));
+        assertEquals(Set.of("PAYMENT_READ"), paymentCapabilities(manager));
+        assertTrue(paymentCapabilities(admin).isEmpty());
         expect(403, admin.read(path));
+        // A global capability does not grant access to a specific order.
         expect(403, manager.read(path));
         expect(403, other.read(path));
         var key = UUID.randomUUID();
@@ -206,6 +235,9 @@ class PaymentRecordingIT {
         var payment = history.get("items").get(0);
         assertTrue(payment.get("amount").isString());
         assertTrue(payment.get("paidAt").asString().endsWith("Z"));
+        var fields = List.of("paymentNo", "amount", "method", "status", "paidAt");
+        assertEquals(fields.size(), payment.size());
+        assertTrue(fields.stream().allMatch(payment::has));
         assertEquals("payment.fixture", db.queryForObject("""
                 SELECT u.username FROM payment p JOIN app_user u ON p.recorded_by=u.id WHERE p.payment_no=?
                 """, String.class, created.get("paymentNo").asString()));
@@ -221,6 +253,15 @@ class PaymentRecordingIT {
         db.update("UPDATE sales_order SET total_amount=101 WHERE id=1");
         expect(201, send(sales, post(sales, path.replace("9007199254740993", "1"),
                 Map.of("amount", "1", "method", "CARD"), key, true)));
+    }
+
+    private static Set<String> paymentCapabilities(StaffManagementIT.Session session) throws Exception {
+        var capabilities = expect(200, session.read("/api/v1/auth/ui-capabilities")).get("permissions");
+        var codes = new HashSet<String>();
+        for (var capability : capabilities) {
+            if (capability.asString().startsWith("PAYMENT_")) codes.add(capability.asString());
+        }
+        return codes;
     }
 
     private static HttpRequest post(StaffManagementIT.Session session, String path, Object body, UUID key,

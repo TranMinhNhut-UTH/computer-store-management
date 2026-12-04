@@ -4,6 +4,8 @@ import com.computerstore.computer_store_backend.ComputerStoreBackendApplication;
 import com.computerstore.computer_store_backend.partners.SupplierPermissionRolloutIT.DisposableMysql;
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
@@ -43,8 +45,11 @@ class RevenueReportIT {
                 staff.login("report.staff");
                 db.update("DELETE FROM role_permission WHERE permission_id=2 AND role_id IN (SELECT id FROM app_role WHERE code='MANAGER')");
                 expect(403, manager.read(period(A)));
+                assertEquals(Set.of("REPORT_REVENUE_READ"), revenueCapabilities(manager));
                 db.update("INSERT INTO role_permission (role_id,permission_id,created_at) SELECT id,2,UTC_TIMESTAMP(6) FROM app_role WHERE code='MANAGER'");
+                assertEquals(Set.of("REPORT_REVENUE_READ", "REPORT_SALES_READ"), revenueCapabilities(manager));
                 expect(403, staff.read(period(A)));
+                assertTrue(revenueCapabilities(staff).isEmpty());
                 expect(400, manager.read(PATH + "?fromDate=" + B + "&toDate=" + A));
                 expect(400, manager.read(period(A) + "&size=101"));
 
@@ -74,6 +79,7 @@ class RevenueReportIT {
                 cash(repository, B, "50", "0", "50");
                 cash(repository, C, "0", "6004799503160720", "-6004799503160720");
                 cash(repository, "2026-12-04", "0", "0", "0");
+                verifyVietnamMidnightBoundaries(db, manager);
                 db.update("""
                         INSERT INTO sales_return_item (return_id,sales_order_item_id,quantity,restock_quantity,
                             unit_refund_amount,created_at,updated_at)
@@ -93,11 +99,45 @@ class RevenueReportIT {
                 var manager = new StaffManagementIT.Session(port);
                 manager.login("report.manager");
                 expect(403, manager.read(period(A)));
-                var capabilities = expect(200, manager.read("/api/v1/auth/ui-capabilities")).get("permissions");
-                assertFalse(capabilities.toString().contains("REPORT_REVENUE_READ"));
-                assertFalse(capabilities.toString().contains("REPORT_SALES_READ"));
+                assertTrue(revenueCapabilities(manager).isEmpty());
             }
         }
+    }
+
+    private static void verifyVietnamMidnightBoundaries(JdbcTemplate db, StaffManagementIT.Session manager)
+            throws Exception {
+        db.update("""
+                INSERT INTO sales_order (id,order_no,status,created_by,confirmed_by,confirmed_at,
+                    completed_by,completed_at,total_amount,created_at,updated_at)
+                SELECT 51,'BEFORE-START','COMPLETED',created_by,confirmed_by,confirmed_at,
+                    completed_by,'2026-12-09 16:59:59.999999',5,created_at,updated_at FROM sales_order WHERE id=1
+                UNION ALL SELECT 52,'AT-START','COMPLETED',created_by,confirmed_by,confirmed_at,
+                    completed_by,'2026-12-09 17:00:00',10,created_at,updated_at FROM sales_order WHERE id=1
+                UNION ALL SELECT 53,'BEFORE-END','COMPLETED',created_by,confirmed_by,confirmed_at,
+                    completed_by,'2026-12-10 16:59:59.999999',20,created_at,updated_at FROM sales_order WHERE id=1
+                UNION ALL SELECT 54,'AT-END','COMPLETED',created_by,confirmed_by,confirmed_at,
+                    completed_by,'2026-12-10 17:00:00',40,created_at,updated_at FROM sales_order WHERE id=1
+                """);
+        db.update("""
+                INSERT INTO sales_order_item (order_id,product_id,sku_snapshot,product_name_snapshot,
+                    quantity,unit_price,line_total,created_at,updated_at)
+                SELECT o.id,i.product_id,i.sku_snapshot,i.product_name_snapshot,1,o.total_amount,o.total_amount,
+                    o.created_at,o.updated_at FROM sales_order o CROSS JOIN sales_order_item i
+                WHERE o.id BETWEEN 51 AND 54 AND i.id=11
+                """);
+        summary(expect(200, manager.read(period("2026-12-09"))), "5", "0", "5", "1", "0", "1");
+        summary(expect(200, manager.read(period("2026-12-10"))), "30", "0", "30", "2", "0", "2");
+        summary(expect(200, manager.read(period("2026-12-11"))), "40", "0", "40", "1", "0", "1");
+    }
+
+    private static Set<String> revenueCapabilities(StaffManagementIT.Session session) throws Exception {
+        var capabilities = expect(200, session.read("/api/v1/auth/ui-capabilities")).get("permissions");
+        var codes = new HashSet<String>();
+        for (var capability : capabilities) {
+            String code = capability.asString();
+            if ("REPORT_REVENUE_READ".equals(code) || "REPORT_SALES_READ".equals(code)) codes.add(code);
+        }
+        return codes;
     }
 
     private static String period(String day) {
