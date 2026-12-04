@@ -211,7 +211,7 @@ Baseline nghiệm thu `be99a0f`. Nhóm 226 backend test mục tiêu có 225 PASS
 | Payment và Refund — MERGED, DISABLED/INTEGRATION_PENDING | SALES_STAFF có quyền đã xác minh, đơn mình lập, caller TV2 sẵn sàng | Ghi thu một phần, gửi lại cùng key, hoàn trong Cancel/Return và đối chiếu state, tiền và kho. | `PaymentRecordingIT`, `RefundWorkflowIT`. Còn E2E caller thật, demo UI và grant runtime. |
 | Revenue Reports — MERGED, DISABLED/INTEGRATION_PENDING | MANAGER có đủ hai grant, P07 chốt, writer TV2 sẵn sàng | Chọn kỳ bán, kỳ trả và kỳ hoàn. Kỳ trả giảm doanh thu một lần, kỳ chỉ hoàn không làm giảm lần nữa. | `RevenueReportIT`, `RevenuePeriodTest`. Còn đối soát DEP-008 qua writer thật và ảnh báo cáo bản demo. |
 
-Trạng thái VERIFIED ở bảng này chỉ áp dụng cho test mục tiêu, HTTP/MySQL cô lập và frontend test với API giả lập. Chưa thu hình demo. Các gate Payment và Revenue chỉ được bật trong môi trường cô lập để kiểm thử. Runtime rollout vẫn chờ quyết định và integration.
+Trạng thái VERIFIED ở bảng này chỉ áp dụng cho bằng chứng ghi ở từng dòng. [Bộ minh chứng TV1](tv1-acceptance-evidence.md) bổ sung ảnh Chrome thật cho Stocktake/Adjustment, Revenue và role bị từ chối trên demo cô lập. [Checklist migration](target-migration-checklist.md) dùng khi operator được phép rollout. Payment và Revenue đã được bật trong môi trường cô lập để kiểm thử. Runtime rollout và nghiệm thu writer thật vẫn còn chờ.
 
 - [ ] Login/logout, CSRF, quyền và thu hồi phiên; Staff theo role.
 - [ ] Category/Product và Supplier/Customer; Product mới có đúng một số dư 0.
