@@ -1,0 +1,144 @@
+import { useEffect, useState } from 'react'
+import { adjustmentClient } from '../../api/adjustments.js'
+import { stocktakeClient } from '../../api/stocktakes.js'
+import { Button } from '../../components/ui/Button.jsx'
+import { Card } from '../../components/ui/Card.jsx'
+import { EmptyState } from '../../components/ui/EmptyState.jsx'
+import { ListError } from '../../components/ui/ListError.jsx'
+import { LoadingState } from '../../components/ui/LoadingState.jsx'
+import { PageHeader } from '../../components/ui/PageHeader.jsx'
+import { RecordPagination } from '../../components/ui/RecordPagination.jsx'
+import { StatusBadge } from '../../components/ui/StatusBadge.jsx'
+import './inventory.css'
+
+const labels = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối', CANCELLED: 'Đã hủy' }
+const errorText = error => error?.status === 403 ? 'Tài khoản chưa được cấp quyền đề xuất hoặc duyệt điều chỉnh.'
+  : error?.status === 409 ? 'Trạng thái hoặc số dư đã thay đổi. Tải lại chứng từ.'
+    : error?.status === 404 ? 'Không tìm thấy phiếu điều chỉnh.' : 'Không thể tải hoặc lưu phiếu điều chỉnh.'
+
+export function AdjustmentPage({ permissions = [], currentUserId, client = adjustmentClient, stocktakesApi = stocktakeClient }) {
+  const canRead = permissions.includes('ADJUSTMENT_READ')
+  const canPropose = permissions.includes('ADJUSTMENT_PROPOSE')
+  const canApprove = permissions.includes('ADJUSTMENT_APPROVE')
+  const [page, setPage] = useState(0)
+  const [reload, setReload] = useState(0)
+  const [list, setList] = useState(null)
+  const [selected, setSelected] = useState(null)
+  const [stocktakes, setStocktakes] = useState(null)
+  const [stocktakePage, setStocktakePage] = useState(0)
+  const [stocktakeId, setStocktakeId] = useState('')
+  const [adjustmentNo, setAdjustmentNo] = useState('')
+  const [reason, setReason] = useState('')
+  const [failure, setFailure] = useState(null)
+  const [notice, setNotice] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const ready = list?.page === page && list?.reload === reload
+
+  useEffect(() => {
+    if (!canRead) return undefined
+    const controller = new AbortController()
+    client.list({ page, size: 20 }, { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) setList({ page, reload, data })
+    }).catch(error => { if (!controller.signal.aborted) setList({ page, reload, error }) })
+    return () => controller.abort()
+  }, [canRead, client, page, reload])
+
+  async function open(id) {
+    setFailure(null); setSelected(null)
+    try { setSelected(await client.detail(id)) } catch (error) { setFailure(error) }
+  }
+
+  useEffect(() => {
+    if (!creating) return undefined
+    const controller = new AbortController()
+    stocktakesApi.list({ page: stocktakePage, size: 20 }, { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) setStocktakes({ data })
+    }).catch(error => {
+      if (!controller.signal.aborted) setStocktakes({ error })
+    })
+    return () => controller.abort()
+  }, [creating, stocktakePage, reload, stocktakesApi])
+
+  function changeStocktakePage(nextPage) {
+    setStocktakes(null)
+    setStocktakeId('')
+    setStocktakePage(nextPage)
+  }
+
+  function beginProposal() {
+    setFailure(null)
+    changeStocktakePage(0)
+    setCreating(true)
+  }
+
+  async function propose(event) {
+    event.preventDefault(); setSaving(true); setFailure(null)
+    try {
+      setSelected(await client.propose(stocktakeId, { adjustmentNo, reason }))
+      setCreating(false); setNotice('Đã tạo proposal; tồn kho chưa thay đổi.'); setReload(value => value + 1)
+    } catch (error) { setFailure(error) } finally { setSaving(false) }
+  }
+
+  async function approve() {
+    if (!selected || saving) return
+    setSaving(true); setFailure(null)
+    try {
+      setSelected(await client.approve(selected.id)); setNotice('Đã duyệt proposal và ghi nhận adjustment vào tồn kho.'); setReload(value => value + 1)
+    } catch (error) { setFailure(error) } finally { setSaving(false) }
+  }
+
+  if (!canRead) return <section className="inventory-page"><PageHeader title="Điều chỉnh tồn kho" /><Card><ListError status={403} message={errorText({ status: 403 })} /></Card></section>
+  const result = ready ? list.data : null
+  const candidates = stocktakes?.data?.items.filter(item => item.status === 'PENDING_APPROVAL')
+  return <section className="inventory-page">
+    <PageHeader title="Điều chỉnh tồn kho" description="Proposal chỉ thay đổi số dư sau khi Manager khác người đề xuất duyệt." actions={canPropose && !creating && !selected && <Button onClick={beginProposal}>Tạo proposal từ kiểm kê</Button>} />
+    <Card>
+      {notice && <p className="message message-success" role="status">{notice}</p>}
+      {failure && <ListError status={failure.status} message={errorText(failure)} onRetry={() => setReload(value => value + 1)} />}
+      {!creating && !selected && <>
+        {!ready && <LoadingState label="Đang tải phiếu điều chỉnh…" />}
+        {ready && list.error && <ListError status={list.error.status} message={errorText(list.error)}
+          onRetry={() => setReload(value => value + 1)} />}
+        {result?.items.length === 0 && <EmptyState title="Chưa có proposal điều chỉnh" description="Proposal được tạo từ các variance đã đếm trong phiếu kiểm kê." />}
+        {result?.items.length > 0 && <div className="inventory-table-region" role="region" aria-label="Phiếu điều chỉnh" tabIndex={0}>
+          <table className="inventory-table"><thead><tr><th>Số phiếu</th><th>Trạng thái</th><th>Lý do</th><th>Người đề xuất</th><th>Thời điểm</th><th></th></tr></thead>
+            <tbody>{result.items.map(row => <tr key={row.id}><th scope="row">{row.adjustmentNo}</th>
+              <td><StatusBadge>{labels[row.status] ?? row.status}</StatusBadge></td><td>{row.reason}</td><td>{row.proposedBy}</td>
+              <td>{new Date(row.proposedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</td>
+              <td><Button variant="secondary" onClick={() => open(row.id)}>Chi tiết</Button></td></tr>)}</tbody></table>
+        </div>}
+        {result && <RecordPagination result={result} noun="phiếu điều chỉnh" onPage={setPage} />}
+      </>}
+      {creating && <form className="purchase-line" onSubmit={propose}>
+        <h2>Tạo proposal từ variance</h2>
+        <label>Phiếu kiểm kê<select required value={stocktakeId} onChange={event => setStocktakeId(event.target.value)}>
+          <option value="">Chọn phiếu đang chờ xử lý</option>
+          {candidates?.map(row => <option key={row.id} value={row.id}>{row.stocktakeNo}</option>)}
+        </select></label>
+        {!stocktakes && <LoadingState label="Đang tải phiếu kiểm kê…" />}
+        {stocktakes?.error && <ListError status={stocktakes.error.status} message={errorText(stocktakes.error)}
+          onRetry={() => { setStocktakes(null); setReload(value => value + 1) }} />}
+        {candidates?.length === 0 && <p>Trang này không có phiếu kiểm kê đang chờ điều chỉnh.</p>}
+        {stocktakes?.data && <RecordPagination result={stocktakes.data} noun="phiếu kiểm kê" onPage={changeStocktakePage} />}
+        <label>Số phiếu<input required maxLength={40} value={adjustmentNo} onChange={event => setAdjustmentNo(event.target.value)} /></label>
+        <label>Lý do<input required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
+        <p>Giá trị delta được lấy từ counted quantity trừ snapshot; proposal không thay đổi tồn.</p>
+        <footer><Button type="submit" loading={saving} disabled={!stocktakeId}>Tạo proposal</Button>
+          <Button variant="secondary" onClick={() => setCreating(false)}>Đóng</Button></footer>
+      </form>}
+      {selected && <div className="purchase-lines">
+        <div className="purchase-actions"><Button variant="secondary" onClick={() => setSelected(null)}>Quay lại danh sách</Button>
+          <h2>{selected.adjustmentNo} · {labels[selected.status]}</h2></div>
+        <p>Lý do: {selected.reason}</p><p>Người đề xuất: {selected.proposedBy}</p>
+        <p>Phiếu kiểm kê: {selected.stocktakeNo ?? '—'}</p>
+        <div className="inventory-table-region" role="region" aria-label="Dòng điều chỉnh" tabIndex={0}>
+          <table className="inventory-table"><thead><tr><th>SKU / sản phẩm</th><th>Delta</th></tr></thead>
+            <tbody>{selected.items.map(item => <tr key={item.id}><th scope="row">{item.sku}<span className="inventory-secondary">{item.productName}</span></th><td>{item.quantityDelta}</td></tr>)}</tbody></table>
+        </div>
+        {canApprove && selected.status === 'PENDING' && selected.proposedById !== currentUserId
+          && <Button loading={saving} onClick={approve}>Duyệt và ghi nhận tồn kho</Button>}
+      </div>}
+    </Card>
+  </section>
+}
