@@ -1,0 +1,178 @@
+import com.mysql.cj.jdbc.MysqlDataSource;
+import org.flywaydb.core.Flyway;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Set;
+
+/** Bootstrap for the isolated demo instance only. Run through demo.py. */
+class DemoDatabase {
+    private static final String SCHEMA = "csm_demo";
+    private static final String[] LOCATIONS = {
+            "classpath:db/migration", "classpath:operations/session/v1", "classpath:operations/release/v1"
+    };
+    private static final Set<String> RELEASE_GRANTS = Set.of(
+            "MANAGER:PAYMENT_READ", "MANAGER:REPORT_REVENUE_READ", "MANAGER:REPORT_SALES_READ",
+            "MANAGER:STOCKTAKE_READ", "MANAGER:ADJUSTMENT_READ", "MANAGER:ADJUSTMENT_APPROVE",
+            "MANAGER:ADJUSTMENT_REJECT", "SALES_STAFF:PAYMENT_READ", "SALES_STAFF:PAYMENT_CREATE",
+            "WAREHOUSE_STAFF:STOCKTAKE_READ", "WAREHOUSE_STAFF:STOCKTAKE_START",
+            "WAREHOUSE_STAFF:STOCKTAKE_COUNT", "WAREHOUSE_STAFF:ADJUSTMENT_READ",
+            "WAREHOUSE_STAFF:ADJUSTMENT_PROPOSE", "WAREHOUSE_STAFF:ADJUSTMENT_CANCEL");
+
+    public static void main(String[] args) {
+        try {
+            run(args);
+        } catch (Exception failure) {
+            System.err.println("Demo database setup failed: " + failure.getClass().getSimpleName()
+                    + (failure instanceof SQLException sql ? " / SQLSTATE " + sql.getSQLState() : ""));
+            System.exit(1);
+        }
+    }
+
+    private static void run(String[] args) throws Exception {
+        check(args.length == 3 && args[0].matches("csm-demo-[a-f0-9]{32}"));
+        Path data = Path.of(args[1]).toRealPath();
+        boolean initialize = "init".equals(args[2]);
+        check(initialize || "resume".equals(args[2]));
+        var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        String appPassword = input.readLine();
+        String demoPassword = input.readLine();
+        check(appPassword != null && appPassword.matches("[A-Za-z0-9]{32,64}"));
+        String prefix = "jdbc:mysql://127.0.0.1/";
+        String options = "?socketFactory=com.mysql.cj.protocol.NamedPipeSocketFactory&path="
+                + URLEncoder.encode("\\\\.\\pipe\\" + args[0], StandardCharsets.UTF_8)
+                + "&sslMode=DISABLED&connectTimeout=1000";
+        var server = source(prefix + options);
+        try (var c = server.getConnection(); var sql = c.createStatement()) {
+            verify(c, args[0], data);
+            if (initialize) sql.execute("CREATE DATABASE " + SCHEMA);
+        }
+        var db = source(prefix + SCHEMA + options);
+        try (var c = db.getConnection()) {
+            verify(c, args[0], data);
+            check(SCHEMA.equals(scalar(c, "SELECT DATABASE()")));
+        }
+        var flyway = Flyway.configure().dataSource(db).schemas(SCHEMA).defaultSchema(SCHEMA)
+                .locations(LOCATIONS).createSchemas(false).cleanDisabled(true)
+                .baselineOnMigrate(false).outOfOrder(false).load();
+        if (initialize) {
+            check(demoPassword != null && demoPassword.length() >= 12
+                    && demoPassword.getBytes(StandardCharsets.UTF_8).length <= 72);
+            check(flyway.migrate().migrationsExecuted == 5);
+            try (var c = db.getConnection()) {
+                verify(c, args[0], data);
+                seed(c, new BCryptPasswordEncoder().encode(demoPassword));
+            }
+        }
+        flyway.validate();
+        check(List.of("1", "12", "13", "14", "15").equals(java.util.Arrays.stream(flyway.info().applied())
+                .map(row -> row.getVersion().getVersion()).toList()));
+        try (var c = db.getConnection()) {
+            verify(c, args[0], data);
+            var found = new java.util.HashSet<String>();
+            try (var sql = c.createStatement(); var rows = sql.executeQuery("""
+                    SELECT CONCAT(r.code, ':', p.code)
+                    FROM role_permission rp JOIN permission p ON p.id=rp.permission_id
+                    JOIN app_role r ON r.id=rp.role_id
+                    """)) {
+                while (rows.next()) found.add(rows.getString(1));
+            }
+            check(found.remove("WAREHOUSE_STAFF:PRODUCT_READ") && RELEASE_GRANTS.equals(found));
+            check("13".equals(scalar(c, """
+                    SELECT COUNT(*) FROM permission WHERE BINARY code = BINARY name AND description IS NULL
+                    """)));
+            try (var sql = c.createStatement()) {
+                sql.execute("CREATE USER IF NOT EXISTS 'csm_demo_app'@'localhost' IDENTIFIED BY '" + appPassword + "'");
+                sql.execute("ALTER USER 'csm_demo_app'@'localhost' IDENTIFIED BY '" + appPassword + "'");
+                sql.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON csm_demo.* TO 'csm_demo_app'@'localhost'");
+            }
+        }
+        System.out.println("Demo migrations 1, 12–15 validated; exact release grants verified.");
+    }
+
+    private static void seed(Connection c, String hash) throws SQLException {
+        c.setAutoCommit(false);
+        try (var user = c.prepareStatement("""
+                INSERT INTO app_user(username,password_hash,full_name,created_at,updated_at)
+                VALUES (?,?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                """); var role = c.prepareStatement("""
+                INSERT INTO user_role(user_id,role_id,assigned_at)
+                SELECT u.id,r.id,UTC_TIMESTAMP(6) FROM app_user u JOIN app_role r ON r.code=?
+                WHERE u.username=?
+                """); var sql = c.createStatement()) {
+            for (var fixture : List.of("admin:ADMIN", "manager:MANAGER", "sales:SALES_STAFF", "warehouse:WAREHOUSE_STAFF")) {
+                var identity = fixture.split(":");
+                String name = identity[0] + ".demo";
+                user.setString(1, name);
+                user.setString(2, hash);
+                user.setString(3, name);
+                user.executeUpdate();
+                role.setString(1, identity[1]);
+                role.setString(2, name);
+                role.executeUpdate();
+            }
+            // The Stocktake product picker needs the same Warehouse read grant as the historical V5 rollout.
+            sql.executeUpdate("""
+                    INSERT INTO permission(code,name,created_at,updated_at)
+                    VALUES ('PRODUCT_READ','PRODUCT_READ',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                    """);
+            sql.executeUpdate("""
+                    INSERT INTO role_permission(role_id,permission_id,created_at)
+                    SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r JOIN permission p ON p.code='PRODUCT_READ'
+                    WHERE r.code='WAREHOUSE_STAFF'
+                    """);
+            sql.executeUpdate("""
+                    INSERT INTO category(id,code,name,is_active,created_at,updated_at)
+                    VALUES(1,'DEMO','Demo',TRUE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                    """);
+            for (int id = 1; id <= 4; id++) {
+                sql.executeUpdate("""
+                        INSERT INTO product(id,sku,name,category_id,selling_price,min_stock_level,is_active,created_at,updated_at)
+                        VALUES(%d,'DEMO-%d','Demo product %d',1,1000,1,TRUE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                        """.formatted(id, id, id));
+                sql.executeUpdate("""
+                        INSERT INTO inventory(product_id,quantity_on_hand,created_at,updated_at)
+                        VALUES(%d,10,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                        """.formatted(id));
+            }
+            c.commit();
+        } catch (SQLException | RuntimeException failure) {
+            c.rollback();
+            throw failure;
+        } finally {
+            c.setAutoCommit(true);
+        }
+    }
+
+    private static void verify(Connection c, String pipe, Path data) throws Exception {
+        check("1".equals(scalar(c, "SELECT @@skip_networking")));
+        check(pipe.equals(scalar(c, "SELECT @@socket")));
+        check(data.equals(Path.of(scalar(c, "SELECT @@datadir")).toRealPath()));
+        check(scalar(c, "SELECT VERSION()").startsWith("8.0."));
+    }
+
+    private static MysqlDataSource source(String url) {
+        var source = new MysqlDataSource();
+        source.setURL(url);
+        source.setUser("root");
+        return source;
+    }
+
+    private static String scalar(Connection c, String query) throws SQLException {
+        try (var sql = c.createStatement(); var row = sql.executeQuery(query)) {
+            check(row.next());
+            return row.getString(1);
+        }
+    }
+
+    private static void check(boolean expected) {
+        if (!expected) throw new IllegalStateException("Unexpected demo database state.");
+    }
+}
