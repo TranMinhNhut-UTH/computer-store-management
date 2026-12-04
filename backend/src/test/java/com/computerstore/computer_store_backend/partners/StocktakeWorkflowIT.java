@@ -55,7 +55,8 @@ class StocktakeWorkflowIT {
             try (var app = SpringApplication.run(ComputerStoreBackendApplication.class,
                     "--spring.datasource.url=" + source.getURL(), "--spring.datasource.username=root",
                     "--spring.datasource.password=", "--spring.flyway.enabled=false", "--spring.jpa.hibernate.ddl-auto=validate",
-                    "--server.address=127.0.0.1", "--server.port=0", "--logging.level.root=WARN")) {
+                    "--csm.inventory-workflows.enabled=true", "--server.address=127.0.0.1", "--server.port=0",
+                    "--logging.level.root=WARN")) {
                 var stocktakes = app.getBean(StocktakeService.class);
                 var adjustments = app.getBean(InventoryAdjustmentService.class);
                 var operations = app.getBean(InventoryOperationsServiceImpl.class);
@@ -83,6 +84,11 @@ class StocktakeWorkflowIT {
                 warehouseHttp.login("stocktake.fixture");
                 var managerHttp = new StaffManagementIT.Session(port);
                 managerHttp.login("manager.stocktake");
+                var warehouseCapabilities = StaffManagementIT.expect(200,
+                        warehouseHttp.read("/api/v1/auth/ui-capabilities")).get("permissions");
+                assertTrue(warehouseCapabilities.toString().contains("\"STOCKTAKE_START\""));
+                assertTrue(warehouseCapabilities.toString().contains("\"ADJUSTMENT_PROPOSE\""));
+                assertFalse(warehouseCapabilities.toString().contains("\"ADJUSTMENT_APPROVE\""));
                 StaffManagementIT.expect(200, warehouseHttp.read(stocktakePath));
                 StaffManagementIT.expect(403, managerHttp.write("POST", stocktakePath,
                         java.util.Map.of("stocktakeNo", "ST-MANAGER-DENIED", "productIds", List.of("9"))));

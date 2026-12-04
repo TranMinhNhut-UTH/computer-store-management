@@ -17,7 +17,8 @@ public class UiCapabilitiesController {
             CATEGORY_READ, CATEGORY_CREATE, CATEGORY_UPDATE, CATEGORY_DEACTIVATE,
             PRODUCT_READ, PRODUCT_CREATE, PRODUCT_PRICE_UPDATE, SUPPLIER_READ, CUSTOMER_READ,
             INVENTORY_READ, INVENTORY_LEDGER_READ, PURCHASE_READ, PURCHASE_CREATE,
-            PURCHASE_UPDATE, PURCHASE_CONFIRM, PURCHASE_CANCEL,
+            PURCHASE_UPDATE, PURCHASE_CONFIRM, PURCHASE_CANCEL);
+    private static final List<PermissionCode> INVENTORY_WORKFLOW_CODES = List.of(
             STOCKTAKE_READ, STOCKTAKE_START, STOCKTAKE_COUNT,
             ADJUSTMENT_READ, ADJUSTMENT_PROPOSE, ADJUSTMENT_APPROVE);
     private final RoleResolutionService roles;
@@ -26,6 +27,8 @@ public class UiCapabilitiesController {
     private boolean payment;
     @Value("${csm.revenue-reports.enabled:false}")
     private boolean revenueReports;
+    @Value("${csm.inventory-workflows.enabled:false}")
+    private boolean inventoryWorkflows;
 
     public UiCapabilitiesController(RoleResolutionService roles,
             @Value("${csm.staff-management.enabled:false}") boolean staffManagement) {
@@ -39,6 +42,7 @@ public class UiCapabilitiesController {
         var codes = staffManagement && access.roles().contains(EmployeeRole.ADMIN)
                 ? Stream.concat(UI_CODES.stream(), Stream.of(EMPLOYEE_READ)) : UI_CODES.stream();
         if (payment) codes = Stream.concat(codes, Stream.of(PAYMENT_READ, PAYMENT_CREATE));
+        if (inventoryWorkflows) codes = Stream.concat(codes, INVENTORY_WORKFLOW_CODES.stream());
         if (revenueReports && access.roles().contains(EmployeeRole.MANAGER)) {
             codes = Stream.concat(codes, Stream.of(REPORT_REVENUE_READ, REPORT_SALES_READ));
         }

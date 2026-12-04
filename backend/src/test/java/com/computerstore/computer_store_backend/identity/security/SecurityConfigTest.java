@@ -107,6 +107,27 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test void inventoryWorkflowsAreClosedByDefaultEvenWithGrantsAndCsrf() throws Exception {
+        var roles = context.getBean(RoleResolutionService.class);
+        reset(roles);
+        when(roles.resolveCurrent()).thenReturn(new ResolvedAccess(
+                new CurrentActor(1L, "fixture"), Set.of(EmployeeRole.WAREHOUSE_STAFF),
+                Set.of("INVENTORY_READ", "STOCKTAKE_READ", "STOCKTAKE_START", "STOCKTAKE_COUNT",
+                        "ADJUSTMENT_READ", "ADJUSTMENT_PROPOSE", "ADJUSTMENT_APPROVE")));
+        mvc.perform(get("/api/v1/auth/ui-capabilities").with(user("fixture")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.permissions.length()").value(1))
+                .andExpect(jsonPath("$.permissions[0]").value("INVENTORY_READ"));
+        for (String path : List.of("/api/v1/stocktakes", "/api/v1/stocktakes/1",
+                "/api/v1/adjustments", "/api/v1/adjustments/1")) {
+            mvc.perform(get(path).with(user("fixture"))).andExpect(status().isForbidden());
+        }
+        for (String path : List.of("/api/v1/stocktakes", "/api/v1/stocktakes/1/items/1/count",
+                "/api/v1/adjustments/from-stocktakes/1", "/api/v1/adjustments/1/approve")) {
+            mvc.perform(post(path).with(user("fixture")).with(csrf())).andExpect(status().isForbidden());
+        }
+    }
+
     @Test void healthIsPublicAndDoesNotCreateSession() throws Exception {
         var result = mvc.perform(get("/api/health")).andExpect(status().isOk())
                 .andExpect(content().string("Computer Store API is running")).andReturn();
