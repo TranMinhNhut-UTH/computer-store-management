@@ -15,6 +15,7 @@ export function PaymentPanel({ orderId, permissions = [], client = paymentClient
 }
 
 function OrderPayments({ orderId, client, canRecord }) {
+  const storageKey = 'csm:payment-request:' + orderId
   const [page, setPage] = useState(0)
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState(null)
@@ -26,6 +27,9 @@ function OrderPayments({ orderId, client, canRecord }) {
   const [method, setMethod] = useState('CASH')
   const [saving, setSaving] = useState(false)
   const [retry, setRetry] = useState(null)
+  const [pendingKey, setPendingKey] = useState(() => {
+    try { return window.sessionStorage.getItem(storageKey) } catch { return null }
+  })
   const inFlight = useRef(false)
 
   useEffect(() => {
@@ -48,7 +52,8 @@ function OrderPayments({ orderId, client, canRecord }) {
 
   const payable = result && ['CONFIRMED', 'COMPLETED'].includes(result.orderStatus)
     && result.outstandingAmount !== null && BigInt(result.outstandingAmount) > 0n
-  const valid = payable && validPaymentAmount(amount) && BigInt(amount) <= BigInt(result.outstandingAmount)
+  const valid = validPaymentAmount(amount)
+    && (pendingKey || (payable && BigInt(amount) <= BigInt(result.outstandingAmount)))
 
   async function submit(event) {
     event.preventDefault()
@@ -58,22 +63,33 @@ function OrderPayments({ orderId, client, canRecord }) {
     setWriteError('')
     setNotice('')
     let intent = retry
+    let wasPending = Boolean(retry || pendingKey)
+    let submitted = false
     try {
-      intent ??= { amount, method, requestKey: globalThis.crypto.randomUUID() }
+      const savedKey = window.sessionStorage.getItem(storageKey)
+      wasPending ||= Boolean(savedKey)
+      intent ??= { amount, method, requestKey: savedKey || pendingKey || globalThis.crypto.randomUUID() }
+      window.sessionStorage.setItem(storageKey, intent.requestKey)
+      submitted = true
       await client.record(orderId, intent)
+      window.sessionStorage.removeItem(storageKey)
       setRetry(null)
+      setPendingKey(null)
       setAmount('')
       setNotice('Đã ghi nhận khoản thanh toán.')
       setLoading(true)
       setPage(0)
       setRevision(value => value + 1)
     } catch (error) {
-      const uncertain = intent && (retry || !error.status || error.status >= 500)
+      const uncertain = submitted && (wasPending || !error.status || error.status >= 500)
       if (uncertain) {
         setRetry(intent)
-        setWriteError('Chưa xác nhận kết quả. Hãy thử lại cùng yêu cầu. Nếu rời màn hình, kiểm tra lịch sử trước khi ghi khoản mới.')
+        setPendingKey(intent.requestKey)
+        setWriteError('Chưa xác nhận kết quả. Hãy thử lại cùng yêu cầu hoặc kiểm tra lịch sử trước.')
       } else {
-        setWriteError(error.status === 409 ? 'Không thể ghi khoản thu với số dư hoặc trạng thái hiện tại.'
+        if (submitted) window.sessionStorage.removeItem(storageKey)
+        setWriteError(!submitted ? 'Không thể lưu mã yêu cầu an toàn. Chưa gửi khoản thu.'
+          : error.status === 409 ? 'Không thể ghi khoản thu với số dư hoặc trạng thái hiện tại.'
           : error.status === 403 ? 'Bạn không có quyền ghi khoản thu.' : 'Không thể ghi nhận khoản thanh toán.')
         if (error.status === 409) setRevision(value => value + 1)
       }
@@ -104,7 +120,8 @@ function OrderPayments({ orderId, client, canRecord }) {
         </li>)}</ul>}
       <RecordPagination result={result} noun="khoản thanh toán" onPage={next => { setLoading(true); setPage(next) }} />
     </>}
-    {canRecord && (payable || retry) && <form onSubmit={submit}>
+    {canRecord && pendingKey && !retry && <p role="status">Có khoản thu chưa xác nhận. Kiểm tra lịch sử, sau đó nhập lại đúng số tiền và phương thức để thử lại với cùng mã yêu cầu.</p>}
+    {canRecord && (payable || retry || pendingKey) && <form onSubmit={submit}>
       <fieldset disabled={saving || Boolean(retry)}>
         <TextInput label="Số tiền thu" value={amount} inputMode="numeric" maxLength={19}
           onChange={event => setAmount(event.target.value)} />
@@ -116,7 +133,7 @@ function OrderPayments({ orderId, client, canRecord }) {
       </fieldset>
       {amount && !valid && !retry && <p>Số tiền phải là số nguyên dương và không vượt số còn phải thu.</p>}
       <Button type="submit" loading={saving} disabled={!retry && (!valid || loading || Boolean(readError))}>
-        {retry ? 'Thử lại khoản thu' : 'Ghi nhận thanh toán'}
+        {retry || pendingKey ? 'Thử lại khoản thu' : 'Ghi nhận thanh toán'}
       </Button>
     </form>}
   </section>

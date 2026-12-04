@@ -77,6 +77,7 @@ public class PaymentService {
         var value = new BigDecimal(amount);
         var order = orders.findByIdForUpdate(orderId).orElseThrow(
                 () -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Sales order was not found."));
+        requireOwnOrder(order, actor.userId());
         String paymentNo = retryable ? retryNumber(orderId, requestKey)
                 : "PAY-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
         if (retryable) {
@@ -119,11 +120,12 @@ public class PaymentService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PaymentPage history(long orderId, int page, int size) {
-        permissions.requirePermission(PAYMENT_READ.code());
+        var actor = permissions.requirePermission(PAYMENT_READ.code());
         if (orderId <= 0) throw invalid();
         var paging = ListPagination.request(page, size, "paidAt", PaymentService::invalid);
         var order = orders.findById(orderId).orElseThrow(
                 () -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Sales order was not found."));
+        requireOwnOrder(order, actor.userId());
         var balance = balanceOf(orderId, order);
         var history = payments.findAllByOrder_Id(orderId, paging);
         return new PaymentPage(Long.toString(orderId), order.getStatus(), order.getTotalAmount().toPlainString(),
@@ -138,6 +140,13 @@ public class PaymentService {
         var due = order.getTotalAmount()
                 .subtract(zeroIfEmpty(payments.sumReturnedValue(orderId, SalesReturnStatus.CONFIRMED)));
         return new Balance(due, paid);
+    }
+
+    // Conservative D10/D12 working scope until the group approves a broader document policy.
+    private static void requireOwnOrder(SalesOrder order, Long actorId) {
+        if (order.getCreatedBy() == null || !actorId.equals(order.getCreatedBy().getId())) {
+            throw new BusinessException(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.detail());
+        }
     }
 
     private static RecordedPayment receipt(Payment payment, Balance balance, boolean replayed) {

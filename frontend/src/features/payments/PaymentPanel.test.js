@@ -20,6 +20,7 @@ before(async () => {
   Panel = (await server.ssrLoadModule('/src/features/payments/PaymentPanel.jsx')).PaymentPanel
 })
 beforeEach(() => {
+  window.sessionStorage.clear()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -81,4 +82,21 @@ test('duplicate submits are suppressed and retry reuses the same key then refres
   assert.equal(reads, 2)
   assert.match(container.textContent, /Đã ghi nhận khoản thanh toán/)
   assert.equal(container.querySelector('form'), null)
+})
+
+test('reload preserves only the request key and lets a settled order replay it', async () => {
+  const key = '00000000-0000-4000-8000-000000000001'
+  window.sessionStorage.setItem('csm:payment-request:' + orderId, key)
+  let received
+  const client = {
+    async history() { return { ...history, paidAmount: orderId, outstandingAmount: '0' } },
+    async record(id, intent) { received = intent },
+  }
+  await render(client)
+  assert.match(container.textContent, /Có khoản thu chưa xác nhận/)
+  assert.equal(container.querySelector('input').value, '')
+  await fill(orderId)
+  await act(async () => dispatchSubmit())
+  assert.deepEqual(received, { amount: orderId, method: 'CASH', requestKey: key })
+  assert.equal(window.sessionStorage.length, 0)
 })

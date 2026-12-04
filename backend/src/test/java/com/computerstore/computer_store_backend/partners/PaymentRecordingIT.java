@@ -50,6 +50,7 @@ class PaymentRecordingIT {
                     """);
             StaffManagementIT.fixture(db, "payment.manager", "MANAGER");
             StaffManagementIT.fixture(db, "payment.admin", "ADMIN");
+            StaffManagementIT.fixture(db, "payment.other", "SALES_STAFF");
             db.update("""
                     INSERT INTO permission (id,code,name,created_at,updated_at)
                     VALUES (2,'PAYMENT_READ','PAYMENT_READ',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
@@ -149,18 +150,25 @@ class PaymentRecordingIT {
         var second = new StaffManagementIT.Session(port);
         var manager = new StaffManagementIT.Session(port);
         var admin = new StaffManagementIT.Session(port);
+        var other = new StaffManagementIT.Session(port);
         expect(401, anonymous.read(path));
         sales.login("payment.fixture");
         second.login("payment.fixture");
         manager.login("payment.manager");
         admin.login("payment.admin");
+        other.login("payment.other");
         expect(403, admin.read(path));
+        expect(403, manager.read(path));
+        expect(403, other.read(path));
         var key = UUID.randomUUID();
         var body = Map.of("amount", "9007199254740993", "method", "CARD");
+        expect(401, send(anonymous, post(anonymous, path, body, key, true)));
         expect(403, send(manager, post(manager, path, body, key, true)));
+        expect(403, send(other, post(other, path, body, key, true)));
         expect(403, send(sales, post(sales, path, body, key, false)));
         expect(400, sales.write("POST", path, body));
         expect(400, send(sales, post(sales, path, Map.of("amount", 10, "method", "CARD"), key, true)));
+        expect(400, send(sales, post(sales, path, Map.of("amount", "10", "method", "CARD", "actorId", "2"), key, true)));
 
         var firstRequest = post(sales, path, body, key, true);
         var secondRequest = post(second, path, body, key, true);
@@ -176,7 +184,7 @@ class PaymentRecordingIT {
         expect(409, send(sales, post(sales, path, Map.of("amount", "9007199254740993", "method", "CASH"), key, true)));
         expect(201, send(sales, post(sales, path, body, UUID.randomUUID(), true)));
 
-        var history = expect(200, manager.read(path + "?size=1"));
+        var history = expect(200, sales.read(path + "?size=1"));
         assertEquals("9007199254740993", history.get("orderId").asString());
         assertTrue(history.get("orderId").isString());
         assertEquals("18014398509481986", history.get("paidAmount").asString());
@@ -191,6 +199,15 @@ class PaymentRecordingIT {
         db.update("UPDATE sales_order SET total_amount=18014398509481986 WHERE id=9007199254740993");
         expect(200, send(sales, post(sales, path, body, key, true)));
         expect(409, send(sales, post(sales, path, body, UUID.randomUUID(), true)));
+        db.update("UPDATE sales_order SET created_by=(SELECT id FROM app_user WHERE username='payment.other'), "
+                + "status='COMPLETED', completed_at=UTC_TIMESTAMP(6), completed_by=confirmed_by WHERE id=9007199254740993");
+        expect(403, send(sales, post(sales, path, body, key, true)));
+        expect(409, send(other, post(other, path, body, key, true)));
+        db.update("UPDATE sales_order SET created_by=confirmed_by WHERE id=9007199254740993");
+        expect(200, send(sales, post(sales, path, body, key, true)));
+        db.update("UPDATE sales_order SET total_amount=101 WHERE id=1");
+        expect(201, send(sales, post(sales, path.replace("9007199254740993", "1"),
+                Map.of("amount", "1", "method", "CARD"), key, true)));
     }
 
     private static HttpRequest post(StaffManagementIT.Session session, String path, Object body, UUID key,

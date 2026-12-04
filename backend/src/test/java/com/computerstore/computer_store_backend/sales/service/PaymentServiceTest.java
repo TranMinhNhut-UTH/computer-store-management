@@ -136,6 +136,9 @@ class PaymentServiceTest {
 
     private SalesOrder order(SalesOrderStatus status, String total) {
         var order = BeanUtils.instantiateClass(SalesOrder.class);
+        var owner = mock(AppUser.class);
+        when(owner.getId()).thenReturn(8L);
+        order.setCreatedBy(owner);
         order.setStatus(status);
         order.setTotalAmount(new BigDecimal(total));
         when(orders.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
