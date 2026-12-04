@@ -58,6 +58,7 @@ export function RevenueReportPanel({ client = reportsClient }) {
     {query && !current && <LoadingState label="Đang tải doanh thu…" />}
     {current?.error && <ListError status={current.error.status} onRetry={() => setQuery({ ...query })}
       message={current.error.status === 403 ? 'Bạn không có quyền xem báo cáo này.'
+        : current.error.status === 409 ? 'Dữ liệu trả hàng trong kỳ không nhất quán. Chưa thể hiển thị báo cáo.'
         : current.error.status === 400 ? 'Khoảng ngày báo cáo không hợp lệ.' : 'Không thể tải báo cáo doanh thu.'} />}
     {data && <>
       <dl>

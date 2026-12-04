@@ -1,5 +1,7 @@
 package com.computerstore.computer_store_backend.reports;
 
+import com.computerstore.computer_store_backend.shared.error.BusinessException;
+import com.computerstore.computer_store_backend.shared.error.ErrorCode;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -27,9 +29,20 @@ class RevenueReportRepository {
                      JOIN sales_return_item ri ON ri.return_id = r.id
                      JOIN sales_order_item si ON si.id = ri.sales_order_item_id AND si.order_id = o.id
                      WHERE o.status = 'COMPLETED' AND r.status = 'CONFIRMED'
-                       AND r.confirmed_at >= ? AND r.confirmed_at < ?) AS returned
-                """, (rows, index) -> new RevenueTotals(rows.getBigDecimal("gross"), rows.getBigDecimal("returned")),
-                period.startUtc(), period.endUtc(), period.startUtc(), period.endUtc());
+                       AND r.confirmed_at >= ? AND r.confirmed_at < ?) AS returned,
+                    EXISTS (SELECT 1 FROM sales_return r JOIN sales_order o ON o.id = r.order_id
+                     JOIN sales_return_item ri ON ri.return_id = r.id
+                     JOIN sales_order_item si ON si.id = ri.sales_order_item_id
+                     WHERE o.status = 'COMPLETED' AND r.status = 'CONFIRMED'
+                       AND r.confirmed_at >= ? AND r.confirmed_at < ? AND si.order_id <> r.order_id) AS invalid_return
+                """, (rows, index) -> {
+                    if (rows.getBoolean("invalid_return")) {
+                        throw new BusinessException(ErrorCode.BUSINESS_CONFLICT,
+                                "Revenue report contains return lines that do not match their sales order.");
+                    }
+                    return new RevenueTotals(rows.getBigDecimal("gross"), rows.getBigDecimal("returned"));
+                }, period.startUtc(), period.endUtc(), period.startUtc(), period.endUtc(),
+                period.startUtc(), period.endUtc());
     }
 
     // Internal DEP-008 reconciliation; cash events do not affect recognized revenue.

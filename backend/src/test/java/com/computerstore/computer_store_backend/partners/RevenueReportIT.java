@@ -74,6 +74,28 @@ class RevenueReportIT {
                 cash(repository, B, "50", "0", "50");
                 cash(repository, C, "0", "6004799503160720", "-6004799503160720");
                 cash(repository, "2026-12-04", "0", "0", "0");
+                db.update("""
+                        INSERT INTO sales_return_item (return_id,sales_order_item_id,quantity,restock_quantity,
+                            unit_refund_amount,created_at,updated_at)
+                        VALUES (21,31,1,0,70,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                        """);
+                var conflict = expect(409, manager.read(period(B)));
+                assertEquals("BUSINESS_CONFLICT", conflict.get("code").asString());
+                expect(409, manager.read(PATH + "?fromDate=" + A + "&toDate=" + C));
+                summary(expect(200, manager.read(period(A))), "9007199254741000", "0",
+                        "9007199254741000", "4", "0", "4");
+            }
+            try (var app = SpringApplication.run(ComputerStoreBackendApplication.class,
+                    "--spring.datasource.url=" + source.getURL(), "--spring.datasource.username=root",
+                    "--spring.datasource.password=", "--spring.flyway.enabled=false", "--spring.jpa.hibernate.ddl-auto=validate",
+                    "--server.address=127.0.0.1", "--server.port=0", "--logging.level.root=WARN")) {
+                int port = ((WebServerApplicationContext) app).getWebServer().getPort();
+                var manager = new StaffManagementIT.Session(port);
+                manager.login("report.manager");
+                expect(403, manager.read(period(A)));
+                var capabilities = expect(200, manager.read("/api/v1/auth/ui-capabilities")).get("permissions");
+                assertFalse(capabilities.toString().contains("REPORT_REVENUE_READ"));
+                assertFalse(capabilities.toString().contains("REPORT_SALES_READ"));
             }
         }
     }
