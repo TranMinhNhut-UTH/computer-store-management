@@ -25,6 +25,15 @@ public class PermissionPolicy {
         return actor;
     }
 
+    public CurrentActor requirePermissionForRole(PermissionCode required, EmployeeRole role) {
+        var access = authorization.resolveWithPermission(required.code());
+        requireEligible(required.code());
+        if (!access.roles().contains(role)) {
+            throw new BusinessException(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.detail());
+        }
+        return access.actor();
+    }
+
     /** Authorize a read and report only the eligible actions offered by that use case. */
     public List<String> availableActions(PermissionCode required, PermissionCode... offered) {
         var access = authorization.resolveWithPermission(required.code());

@@ -2,10 +2,13 @@ package com.computerstore.computer_store_backend.inventory.service;
 
 import com.computerstore.computer_store_backend.catalog.entity.Product;
 import com.computerstore.computer_store_backend.identity.authorization.CurrentActor;
+import com.computerstore.computer_store_backend.identity.authorization.EmployeeRole;
+import com.computerstore.computer_store_backend.identity.authorization.PermissionCode;
 import com.computerstore.computer_store_backend.identity.authorization.PermissionPolicy;
 import com.computerstore.computer_store_backend.identity.entity.AppUser;
 import com.computerstore.computer_store_backend.identity.repository.AppUserRepository;
 import com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentProposalRequest;
+import com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentRejectionRequest;
 import com.computerstore.computer_store_backend.inventory.entity.Inventory;
 import com.computerstore.computer_store_backend.inventory.entity.InventoryAdjustment;
 import com.computerstore.computer_store_backend.inventory.entity.InventoryAdjustmentItem;
@@ -55,6 +58,8 @@ class InventoryAdjustmentServiceTest {
     @Mock PermissionPolicy permissions;
     @Mock InventoryOperationsService inventoryOperations;
     @Mock EntityManager entities;
+    @Mock StocktakeService snapshotWriter;
+    @Mock com.computerstore.computer_store_backend.inventory.repository.AdjustmentRejectionRepository rejections;
     private InventoryAdjustmentService service;
 
     @BeforeEach
@@ -62,9 +67,25 @@ class InventoryAdjustmentServiceTest {
         service = new InventoryAdjustmentService(adjustments, adjustmentItems, stocktakes, stocktakeItems,
                 inventories, users, permissions,
                 new UtcTimeProvider(Clock.fixed(Instant.parse("2026-12-04T07:08:09.123456Z"), ZoneOffset.UTC)),
-                inventoryOperations, entities);
+                inventoryOperations, entities, snapshotWriter, rejections);
         lenient().when(permissions.requirePermission("ADJUSTMENT_PROPOSE")).thenReturn(WAREHOUSE);
         lenient().when(permissions.requirePermission("ADJUSTMENT_APPROVE")).thenReturn(MANAGER);
+    }
+
+    @Test
+    void rejectRequiresReasonAndRejectsTheProposerEvenIfTheActorHasManagerPermission() {
+        when(permissions.requirePermissionForRole(PermissionCode.ADJUSTMENT_REJECT, EmployeeRole.MANAGER))
+                .thenReturn(MANAGER);
+        assertEquals(ErrorCode.VALIDATION_ERROR, assertThrows(BusinessException.class, () ->
+                service.reject(80L, new AdjustmentRejectionRequest(" ", "ST-RECOUNT"))).code());
+        verifyNoInteractions(adjustments);
+
+        var own = adjustment(80, null, InventoryAdjustmentStatus.PENDING, MANAGER.userId());
+        when(adjustments.findByIdForUpdate(80L)).thenReturn(Optional.of(own));
+        assertEquals(ErrorCode.ACCESS_DENIED, assertThrows(BusinessException.class, () ->
+                service.reject(80L, new AdjustmentRejectionRequest("Miscount", null))).code());
+        assertEquals(InventoryAdjustmentStatus.PENDING, own.getStatus());
+        verifyNoInteractions(rejections, snapshotWriter, inventories, inventoryOperations);
     }
 
     @Test
@@ -75,7 +96,7 @@ class InventoryAdjustmentServiceTest {
         StocktakeItem exact = stocktakeItem(stocktake, 3, 4, 4);
         when(stocktakes.findByIdForUpdate(70L)).thenReturn(Optional.of(stocktake));
         when(stocktakeItems.findAllByStocktake_IdOrderByProduct_Id(70L)).thenReturn(List.of(down, up, exact));
-        when(adjustments.existsByStocktake_Id(70L)).thenReturn(false);
+        when(adjustments.existsByStocktake_IdAndStatusNot(70L, InventoryAdjustmentStatus.CANCELLED)).thenReturn(false);
         when(adjustments.existsByAdjustmentNo("ADJ-70")).thenReturn(false);
         when(users.getReferenceById(10L)).thenReturn(user(10L));
         when(adjustments.saveAndFlush(any(InventoryAdjustment.class))).thenAnswer(call -> {

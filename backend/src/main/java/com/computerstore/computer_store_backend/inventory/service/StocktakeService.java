@@ -96,11 +96,17 @@ public class StocktakeService {
                 throw new BusinessException(ErrorCode.BUSINESS_CONFLICT, "A product is already in an active stocktake.");
             }
         }
+        return createSnapshot(normalizedNo, balances, actor, time.now(), notes);
+    }
+
+    // Callers already hold the balance locks. Rejection validates the old restriction
+    // before using this same snapshot writer to transfer it within its transaction.
+    Stocktake createSnapshot(String normalizedNo, List<Inventory> balances, CurrentActor actor,
+            java.time.LocalDateTime now, String notes) {
         if (stocktakes.existsByStocktakeNo(normalizedNo)) {
             throw new BusinessException(ErrorCode.BUSINESS_CONFLICT, "The stocktake number already exists.");
         }
 
-        var now = time.now();
         var stocktake = BeanUtils.instantiateClass(Stocktake.class);
         stocktake.setStocktakeNo(normalizedNo);
         stocktake.setStatus(StocktakeStatus.IN_PROGRESS);
@@ -183,7 +189,7 @@ public class StocktakeService {
         return value == null ? null : value.toInstant(ZoneOffset.UTC);
     }
 
-    private static String normalizeDocumentNo(String value) {
+    static String normalizeDocumentNo(String value) {
         if (value == null) throw invalid("Stocktake number is required.");
         String normalized = value.trim().toUpperCase(java.util.Locale.ROOT);
         if (normalized.isEmpty() || normalized.length() > 40 || !normalized.matches("[A-Z0-9._-]+")) {

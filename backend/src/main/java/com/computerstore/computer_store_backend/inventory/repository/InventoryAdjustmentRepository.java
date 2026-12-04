@@ -13,7 +13,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface InventoryAdjustmentRepository extends JpaRepository<InventoryAdjustment, Long> {
     boolean existsByAdjustmentNo(String adjustmentNo);
-    boolean existsByStocktake_Id(Long stocktakeId);
+    boolean existsByStocktake_IdAndStatusNot(Long stocktakeId,
+            com.computerstore.computer_store_backend.inventory.entity.InventoryAdjustmentStatus status);
 
     @EntityGraph(attributePaths = {"proposedBy", "approvedBy", "stocktake"})
     Page<InventoryAdjustment> findAllByOrderByProposedAtDescIdDesc(Pageable pageable);
