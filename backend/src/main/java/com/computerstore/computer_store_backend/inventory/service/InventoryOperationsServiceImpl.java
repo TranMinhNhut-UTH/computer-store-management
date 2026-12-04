@@ -13,7 +13,6 @@ import com.computerstore.computer_store_backend.inventory.repository.InventoryAd
 import com.computerstore.computer_store_backend.inventory.repository.InventoryRepository;
 import com.computerstore.computer_store_backend.inventory.repository.InventoryTransactionRepository;
 import com.computerstore.computer_store_backend.inventory.repository.StocktakeItemRepository;
-import com.computerstore.computer_store_backend.inventory.entity.StocktakeStatus;
 import com.computerstore.computer_store_backend.purchasing.entity.PurchaseItem;
 import com.computerstore.computer_store_backend.sales.entity.SalesOrderItem;
 import com.computerstore.computer_store_backend.sales.entity.SalesReturnItem;
@@ -306,8 +305,8 @@ public class InventoryOperationsServiceImpl implements InventoryOperationsServic
 
     /** database-design.md §4.5 — chặn movement khi SKU đang nằm trong 1 stocktake/adjustment mở. */
     private void assertNotBlockedByStocktakeOrAdjustment(Long productId) {
-        boolean stocktakeOpen = stocktakeItemRepository
-                .existsByProductIdAndCountedAtIsNullAndStocktake_Status(productId, StocktakeStatus.IN_PROGRESS);
+        boolean stocktakeOpen = !stocktakeItemRepository
+                .findUnresolvedActiveStocktakeItemIdsForUpdate(productId).isEmpty();
         boolean adjustmentOpen = inventoryAdjustmentItemRepository
                 .existsByProductIdAndAdjustment_Status(productId, InventoryAdjustmentStatus.PENDING);
         if (stocktakeOpen || adjustmentOpen) {

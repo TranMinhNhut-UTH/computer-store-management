@@ -8,7 +8,6 @@ import com.computerstore.computer_store_backend.inventory.entity.Inventory;
 import com.computerstore.computer_store_backend.inventory.entity.InventoryAdjustmentStatus;
 import com.computerstore.computer_store_backend.inventory.entity.InventoryTransaction;
 import com.computerstore.computer_store_backend.inventory.entity.InventoryTransactionType;
-import com.computerstore.computer_store_backend.inventory.entity.StocktakeStatus;
 import com.computerstore.computer_store_backend.inventory.repository.InventoryAdjustmentItemRepository;
 import com.computerstore.computer_store_backend.inventory.repository.InventoryRepository;
 import com.computerstore.computer_store_backend.inventory.repository.InventoryTransactionRepository;
@@ -120,8 +119,7 @@ class InventoryOperationsServiceImplTest {
                 .thenReturn(Optional.empty());
         when(inventoryRepository.findByProductIdForUpdate(PRODUCT_ID))
                 .thenReturn(Optional.of(inventory));
-        when(stocktakeItemRepository.existsByProductIdAndCountedAtIsNullAndStocktake_Status(
-                eq(PRODUCT_ID), eq(StocktakeStatus.IN_PROGRESS))).thenReturn(false);
+        when(stocktakeItemRepository.findUnresolvedActiveStocktakeItemIdsForUpdate(PRODUCT_ID)).thenReturn(List.of());
         when(inventoryAdjustmentItemRepository.existsByProductIdAndAdjustment_Status(
                 eq(PRODUCT_ID), eq(InventoryAdjustmentStatus.PENDING))).thenReturn(false);
         when(appUserRepository.getReferenceById(anyLong())).thenReturn(appUserReference);
@@ -171,8 +169,7 @@ class InventoryOperationsServiceImplTest {
                 .thenReturn(Optional.empty());
         when(inventoryRepository.findByProductIdForUpdate(PRODUCT_ID))
                 .thenReturn(Optional.of(inventory));
-        when(stocktakeItemRepository.existsByProductIdAndCountedAtIsNullAndStocktake_Status(
-                eq(PRODUCT_ID), eq(StocktakeStatus.IN_PROGRESS))).thenReturn(true);
+        when(stocktakeItemRepository.findUnresolvedActiveStocktakeItemIdsForUpdate(PRODUCT_ID)).thenReturn(List.of(1L));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> service.applyPurchaseIn(purchaseItem, actor, occurredAt));
@@ -218,8 +215,7 @@ class InventoryOperationsServiceImplTest {
                 .thenReturn(Optional.empty());
         when(inventoryRepository.findByProductIdForUpdate(PRODUCT_ID))
                 .thenReturn(Optional.of(inventory));
-        when(stocktakeItemRepository.existsByProductIdAndCountedAtIsNullAndStocktake_Status(
-                eq(PRODUCT_ID), eq(StocktakeStatus.IN_PROGRESS))).thenReturn(false);
+        when(stocktakeItemRepository.findUnresolvedActiveStocktakeItemIdsForUpdate(PRODUCT_ID)).thenReturn(List.of());
         when(inventoryAdjustmentItemRepository.existsByProductIdAndAdjustment_Status(
                 eq(PRODUCT_ID), eq(InventoryAdjustmentStatus.PENDING))).thenReturn(false);
         when(appUserRepository.getReferenceById(anyLong())).thenReturn(appUserReference);
@@ -279,8 +275,7 @@ class InventoryOperationsServiceImplTest {
                 .thenReturn(Optional.empty());
         when(inventoryRepository.findByProductIdForUpdate(PRODUCT_ID))
                 .thenReturn(Optional.of(inventory));
-        when(stocktakeItemRepository.existsByProductIdAndCountedAtIsNullAndStocktake_Status(
-                eq(PRODUCT_ID), eq(StocktakeStatus.IN_PROGRESS))).thenReturn(false);
+        when(stocktakeItemRepository.findUnresolvedActiveStocktakeItemIdsForUpdate(PRODUCT_ID)).thenReturn(List.of());
         when(inventoryAdjustmentItemRepository.existsByProductIdAndAdjustment_Status(
                 eq(PRODUCT_ID), eq(InventoryAdjustmentStatus.PENDING))).thenReturn(false);
         when(appUserRepository.getReferenceById(anyLong())).thenReturn(appUserReference);
@@ -308,8 +303,7 @@ class InventoryOperationsServiceImplTest {
                 .thenReturn(Optional.empty());
         when(inventoryRepository.findByProductIdForUpdate(PRODUCT_ID))
                 .thenReturn(Optional.of(inventory));
-        when(stocktakeItemRepository.existsByProductIdAndCountedAtIsNullAndStocktake_Status(
-                eq(PRODUCT_ID), eq(StocktakeStatus.IN_PROGRESS))).thenReturn(false);
+        when(stocktakeItemRepository.findUnresolvedActiveStocktakeItemIdsForUpdate(PRODUCT_ID)).thenReturn(List.of());
         when(inventoryAdjustmentItemRepository.existsByProductIdAndAdjustment_Status(
                 eq(PRODUCT_ID), eq(InventoryAdjustmentStatus.PENDING))).thenReturn(false);
         when(appUserRepository.getReferenceById(anyLong())).thenReturn(appUserReference);
@@ -336,8 +330,7 @@ class InventoryOperationsServiceImplTest {
                 .thenReturn(Optional.empty());
         when(inventoryRepository.findByProductIdForUpdate(PRODUCT_ID))
                 .thenReturn(Optional.of(inventory));
-        when(stocktakeItemRepository.existsByProductIdAndCountedAtIsNullAndStocktake_Status(
-                eq(PRODUCT_ID), eq(StocktakeStatus.IN_PROGRESS))).thenReturn(false);
+        when(stocktakeItemRepository.findUnresolvedActiveStocktakeItemIdsForUpdate(PRODUCT_ID)).thenReturn(List.of());
         when(inventoryAdjustmentItemRepository.existsByProductIdAndAdjustment_Status(
                 eq(PRODUCT_ID), eq(InventoryAdjustmentStatus.PENDING))).thenReturn(false);
 
@@ -381,8 +374,7 @@ class InventoryOperationsServiceImplTest {
                 .thenReturn(Optional.empty());
         when(inventoryRepository.findByProductIdForUpdate(PRODUCT_ID))
                 .thenReturn(Optional.of(inventory));
-        when(stocktakeItemRepository.existsByProductIdAndCountedAtIsNullAndStocktake_Status(
-                eq(PRODUCT_ID), eq(StocktakeStatus.IN_PROGRESS))).thenReturn(false);
+        when(stocktakeItemRepository.findUnresolvedActiveStocktakeItemIdsForUpdate(PRODUCT_ID)).thenReturn(List.of());
         when(inventoryAdjustmentItemRepository.existsByProductIdAndAdjustment_Status(
                 eq(PRODUCT_ID), eq(InventoryAdjustmentStatus.PENDING))).thenReturn(false);
         when(appUserRepository.getReferenceById(anyLong())).thenReturn(appUserReference);
@@ -456,8 +448,8 @@ class InventoryOperationsServiceImplTest {
         when(inventoryTransactionRepository.findBySalesOrderItemId(101L)).thenReturn(Optional.empty());
         when(inventoryRepository.findAllByProductIdInForUpdate(List.of(PRODUCT_ID, 43L)))
                 .thenReturn(List.of(inventory, inventory2));
-        when(stocktakeItemRepository.existsByProductIdAndCountedAtIsNullAndStocktake_Status(any(), any()))
-                .thenReturn(false);
+        when(stocktakeItemRepository.findUnresolvedActiveStocktakeItemIdsForUpdate(any()))
+                .thenReturn(List.of());
         when(inventoryAdjustmentItemRepository.existsByProductIdAndAdjustment_Status(any(), any()))
                 .thenReturn(false);
 
@@ -481,8 +473,8 @@ class InventoryOperationsServiceImplTest {
         when(inventoryTransactionRepository.findBySalesOrderItemId(101L)).thenReturn(Optional.empty());
         when(inventoryRepository.findAllByProductIdInForUpdate(List.of(PRODUCT_ID)))
                 .thenReturn(List.of(inventory));
-        when(stocktakeItemRepository.existsByProductIdAndCountedAtIsNullAndStocktake_Status(any(), any()))
-                .thenReturn(false);
+        when(stocktakeItemRepository.findUnresolvedActiveStocktakeItemIdsForUpdate(any()))
+                .thenReturn(List.of());
         when(inventoryAdjustmentItemRepository.existsByProductIdAndAdjustment_Status(any(), any()))
                 .thenReturn(false);
         when(appUserRepository.getReferenceById(anyLong())).thenReturn(appUserReference);

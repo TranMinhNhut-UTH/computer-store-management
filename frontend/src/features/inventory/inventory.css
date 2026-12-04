@@ -20,6 +20,11 @@
 .inventory-table td:nth-child(3), .inventory-table td:nth-child(4), .inventory-table td:nth-child(5) { font-variant-numeric: tabular-nums; }
 .inventory-secondary { display: block; color: var(--csm-muted); font-size: var(--csm-font-xs); }
 .inventory-movement-table { min-width: 64rem; }
+.stocktake-page .stocktake-product-option { display: flex; align-items: center; gap: var(--csm-space-2); padding: var(--csm-space-2) 0; color: var(--csm-text); }
+.stocktake-page .stocktake-product-option input { width: 1rem; height: 1rem; }
+.inventory-warning { padding: var(--csm-space-3); border-inline-start: 3px solid var(--csm-warning); background: var(--csm-hover); }
+.inventory-page .purchase-line textarea { min-height: 5rem; padding: var(--csm-space-2); color: var(--csm-text); background: var(--csm-input-bg); border: 1px solid var(--csm-border); border-radius: var(--csm-radius-control); font: inherit; }
+.inventory-page .purchase-line select, .inventory-page .purchase-line input { min-width: 0; min-height: 40px; padding: var(--csm-space-2); color: var(--csm-text); background: var(--csm-input-bg); border: 1px solid var(--csm-border); border-radius: var(--csm-radius-control); font: inherit; }
 @media (max-width: 540px) {
   .inventory-tabs { overflow-x: auto; }
   .inventory-tabs button { flex: 0 0 auto; }

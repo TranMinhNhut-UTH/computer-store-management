@@ -92,6 +92,11 @@ public class SecurityConfig {
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/inventory/balances",
                                     "/api/v1/inventory/movements")
                             .authenticated();
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/stocktakes", "/api/v1/stocktakes/{id}")
+                            .authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/stocktakes",
+                                    "/api/v1/stocktakes/{id}/items/{productId}/count")
+                            .authenticated();
                     if (customerReleased) {
                         authorize.requestMatchers(HttpMethod.GET, "/api/v1/customers", "/api/v1/customers/{id}").authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/customers").authenticated()
