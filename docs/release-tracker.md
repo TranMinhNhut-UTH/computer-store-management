@@ -148,6 +148,10 @@ V13 tạo bảng audit Reject. V14 đăng ký 12 mã và V15 cấp 15 cặp theo
 - Chrome trên frontend build thật: Warehouse thấy chứng từ và thao tác Stocktake/Adjustment. Manager chỉ có hai grant Revenue đã dùng được bộ lọc và xem số liệu sau khi tách cổng UI Revenue khỏi Basic Reports. Frontend 169/169 và production build PASS.
 - Payment đọc theo đơn tự lập, Sales Staff ghi thu, Manager chỉ đọc được xác minh bằng đơn fixture. Revenue date filter, dữ liệu trả về và role đã xác minh trên runtime cô lập. DEP-008 và Payment vẫn chờ writer/caller Sales/Returns thật. Refund giữ deny. Giữ mặc định tắt cho Inventory, Payment và Revenue đến khi rollout môi trường đích và nghiệm thu các điều kiện còn lại. INV-003/004 vẫn IN_PROGRESS.
 
+#### Demo tái sử dụng
+
+[Runbook demo Windows](demo-runbook.md) có startup/shutdown, cấu hình loopback, seed role và handoff TV2. Profile riêng bật Stocktake/Adjustment và Revenue sau khi Flyway xác minh V1, V12, V13–V15 và grant thực tế. V2–V11 không có trong history demo vì guard/tiền điều kiện lịch sử yêu cầu quy trình trên đích đã phê duyệt. Không giả lập V1–V15. HTTP smoke trên profile mới xác minh picker, kiểm đếm khớp, approve, reject/recount, cancel/reproposal, CSRF và Revenue permissions. Stop giải phóng hai cổng; restart giữ bốn balance, hai movement và một audit Reject. Bộ migration mục tiêu 45/45 PASS. Default triển khai giữ nguyên. Việc tiếp theo của TV1 là nghiệm thu đầy đủ history khi có đích hợp lệ, chụp bằng chứng demo và hỗ trợ đối soát DEP-008 sau khi có writer thật.
+
 ### D10/D12 và P07 cần nhóm xác nhận
 
 Ma trận đề xuất tối thiểu dưới đây dựa trên [D10/D12 và các mục Sales/Reports](authorization-permission-matrix.md#d10--trạng-thái-chứng-từ-và-ownership), FR-PAY-01–06 và FR-RPT-01/02/05. Các ô là phạm vi đề xuất, chưa phải quyền đã phát hành. Mặc định từ chối truy cập ngoài phạm vi đã xác định.
