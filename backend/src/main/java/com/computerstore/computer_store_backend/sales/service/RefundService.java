@@ -93,6 +93,10 @@ public class RefundService {
             throw conflict("Refund requires a draft return for a completed order.");
         }
         if (refunds.existsBySalesReturn_Id(returnId)) throw conflict("The return already has a refund.");
+        if (refunds.countForeignLines(returnId) != 0
+                || payments.countForeignReturnLines(orderId, SalesReturnStatus.CONFIRMED) != 0) {
+            throw conflict("Return lines must belong to the original sales order.");
+        }
         var paid = zero(payments.sumRecorded(orderId, PaymentRecordStatus.RECORDED))
                 .subtract(zero(payments.sumRefunded(orderId)));
         var due = order.getTotalAmount()

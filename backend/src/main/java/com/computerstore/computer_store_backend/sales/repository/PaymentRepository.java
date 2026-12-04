@@ -31,6 +31,13 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     BigDecimal sumRefunded(@Param("orderId") long orderId);
 
     @Query("""
+            select count(i) from SalesReturnItem i
+            where i.salesReturn.order.id = :orderId and i.salesReturn.status = :status
+            and i.salesOrderItem.order.id <> i.salesReturn.order.id
+            """)
+    long countForeignReturnLines(@Param("orderId") long orderId, @Param("status") SalesReturnStatus status);
+
+    @Query("""
             select sum(i.unitRefundAmount * i.quantity) from SalesReturnItem i
             where i.salesReturn.order.id = :orderId and i.salesReturn.status = :status
             """)

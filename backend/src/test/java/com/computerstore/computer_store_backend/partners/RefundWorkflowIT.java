@@ -54,6 +54,7 @@ class RefundWorkflowIT {
                 var policy = app.getBean(PermissionPolicy.class);
                 when(policy.requirePermission("REFUND_CREATE")).thenReturn(new CurrentActor(actorId, "refund.fixture"));
                 when(policy.requirePermission("PAYMENT_CREATE")).thenReturn(new CurrentActor(actorId, "refund.fixture"));
+                when(policy.requirePermission("PAYMENT_READ")).thenReturn(new CurrentActor(actorId, "refund.fixture"));
 
                 var tx = new TransactionTemplate(app.getBean(PlatformTransactionManager.class));
                 tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -94,6 +95,18 @@ class RefundWorkflowIT {
                 }
 
                 var paymentId = db.queryForObject("select id from payment where order_id=2", Long.class);
+                var otherPaymentId = db.queryForObject("select min(id) from payment where order_id=1", Long.class);
+                var invalidPayment = assertThrows(BusinessException.class, () -> tx.execute(status ->
+                        refund.refundForReturn(2, 21, List.of(new RefundService.Allocation(otherPaymentId, "50")))));
+                assertEquals(ErrorCode.RESOURCE_NOT_FOUND, invalidPayment.code());
+                for (long returnId : List.of(23L, 24L)) {
+                    String amount = returnId == 23 ? "50" : "100";
+                    var invalidReturn = assertThrows(BusinessException.class, () -> tx.execute(status ->
+                            refund.refundForReturn(2, returnId, List.of(new RefundService.Allocation(paymentId, amount)))));
+                    assertEquals(ErrorCode.BUSINESS_CONFLICT, invalidReturn.code());
+                    assertEquals("Return lines must belong to the original sales order.", invalidReturn.publicDetail());
+                }
+                assertEquals(0L, countRefunds(db, 2));
                 for (long returnId : List.of(21L, 22L)) {
                     tx.executeWithoutResult(status -> {
                         var result = refund.refundForReturn(2, returnId, List.of(new RefundService.Allocation(paymentId, "50")));
@@ -111,6 +124,13 @@ class RefundWorkflowIT {
                 var error = assertThrows(BusinessException.class,
                         () -> payment.recordPayment(2, "1", PaymentMethod.CASH, UUID.randomUUID()));
                 assertEquals(ErrorCode.BUSINESS_CONFLICT, error.code());
+                db.update("""
+                        UPDATE sales_return SET status='CONFIRMED',confirmed_by=created_by,confirmed_at=UTC_TIMESTAMP(6)
+                        WHERE id=24
+                        """);
+                var invalidBalance = assertThrows(BusinessException.class, () -> payment.history(2, 0, 20));
+                assertEquals(ErrorCode.BUSINESS_CONFLICT, invalidBalance.code());
+                assertEquals(2L, countRefunds(db, 2));
             }
         }
     }
@@ -163,16 +183,26 @@ class RefundWorkflowIT {
                     quantity,unit_price,line_total,created_at,updated_at)
                 SELECT 20,2,id,sku,name,2,50,100,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) FROM product WHERE sku='P1'
                 """);
-        for (int id : List.of(21, 22)) {
+        db.update("""
+                INSERT INTO sales_order_item (id,order_id,product_id,sku_snapshot,product_name_snapshot,
+                    quantity,unit_price,line_total,created_at,updated_at)
+                SELECT 10,1,id,sku,name,2,50,100,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) FROM product WHERE sku='P1'
+                """);
+        for (int id : List.of(21, 22, 23, 24)) {
             db.update("""
                     INSERT INTO sales_return (id,return_no,order_id,status,reason,created_by,created_at,updated_at)
                     SELECT ?,?,id,'DRAFT','Fixture return',created_by,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) FROM sales_order WHERE id=2
                     """, id, "RF-DRAFT-" + id);
-            db.update("""
-                    INSERT INTO sales_return_item (return_id,sales_order_item_id,quantity,restock_quantity,
-                        unit_refund_amount,created_at,updated_at) VALUES (?,20,1,0,50,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
-                    """, id);
+            if (id != 23) returnLine(db, id, 20);
+            if (id >= 23) returnLine(db, id, 10);
         }
+    }
+
+    private static void returnLine(JdbcTemplate db, int returnId, int orderItemId) {
+        db.update("""
+                INSERT INTO sales_return_item (return_id,sales_order_item_id,quantity,restock_quantity,
+                    unit_refund_amount,created_at,updated_at) VALUES (?,?,1,0,50,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                """, returnId, orderItemId);
     }
 
     @TestConfiguration(proxyBeanMethods = false)

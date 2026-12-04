@@ -135,6 +135,10 @@ public class PaymentService {
     }
 
     private Balance balanceOf(long orderId, SalesOrder order) {
+        if (payments.countForeignReturnLines(orderId, SalesReturnStatus.CONFIRMED) != 0) {
+            throw new BusinessException(ErrorCode.BUSINESS_CONFLICT,
+                    "Payment balance cannot be calculated because return lines do not match the order.");
+        }
         var paid = zeroIfEmpty(payments.sumRecorded(orderId, PaymentRecordStatus.RECORDED))
                 .subtract(zeroIfEmpty(payments.sumRefunded(orderId)));
         var due = order.getTotalAmount()

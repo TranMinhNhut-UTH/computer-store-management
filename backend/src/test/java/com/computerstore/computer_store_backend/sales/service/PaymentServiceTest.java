@@ -112,6 +112,16 @@ class PaymentServiceTest {
         verifyNoInteractions(payments, users);
     }
 
+    @Test void malformedConfirmedReturnPreventsPaymentBalanceAndRecording() {
+        var existing = order(SalesOrderStatus.COMPLETED, "100");
+        when(orders.findById(1L)).thenReturn(Optional.of(existing));
+        when(permissions.requirePermission("PAYMENT_READ")).thenReturn(new CurrentActor(8L, "sales"));
+        when(payments.countForeignReturnLines(1L, SalesReturnStatus.CONFIRMED)).thenReturn(1L);
+        assertCode(ErrorCode.BUSINESS_CONFLICT, () -> service.history(1, 0, 20));
+        assertCode(ErrorCode.BUSINESS_CONFLICT, () -> service.recordPayment(1, "1", PaymentMethod.CASH));
+        verify(payments, never()).saveAndFlush(any());
+    }
+
     @ParameterizedTest @EnumSource(value = SalesOrderStatus.class, names = {"DRAFT", "CANCELLED"})
     void rejectsNonPayableOrder(SalesOrderStatus status) {
         order(status, "100");

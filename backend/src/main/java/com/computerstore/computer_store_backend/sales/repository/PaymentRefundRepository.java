@@ -11,6 +11,12 @@ public interface PaymentRefundRepository extends JpaRepository<PaymentRefund, Lo
 
     boolean existsBySalesReturn_Id(long returnId);
 
+    @Query("""
+            select count(i) from SalesReturnItem i where i.salesReturn.id = :returnId
+            and i.salesOrderItem.order.id <> i.salesReturn.order.id
+            """)
+    long countForeignLines(@Param("returnId") long returnId);
+
     @Query("select sum(r.amount) from PaymentRefund r where r.payment.id = :paymentId")
     BigDecimal sumForPayment(@Param("paymentId") long paymentId);
 

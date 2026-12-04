@@ -149,6 +149,12 @@ class RefundServiceTest {
         reject(ErrorCode.BUSINESS_CONFLICT, () -> service.refundForCancellation(1, "cancel"));
     }
 
+    @Test void rejectsForeignReturnLinesBeforeReadingAllocations() {
+        when(refunds.countForeignLines(2L)).thenReturn(1L);
+        reject(ErrorCode.BUSINESS_CONFLICT, () -> service.refundForReturn(1, 2, allocation("30")));
+        verify(payments, never()).findByIdAndOrderForUpdate(anyLong(), anyLong());
+    }
+
     @Test void deniedProvisionalGrantDoesNotTouchOrder() {
         when(policy.requirePermission("REFUND_CREATE"))
                 .thenThrow(new BusinessException(ErrorCode.ACCESS_DENIED, "Access is denied."));
