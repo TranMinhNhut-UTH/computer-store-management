@@ -289,6 +289,7 @@ class InventoryOperationsServiceImplTest {
         verify(inventoryTransactionRepository).save(captor.capture());
         assertEquals(InventoryTransactionType.ADJUSTMENT_IN, captor.getValue().getTransactionType());
         assertEquals(4L, captor.getValue().getQuantityDelta());
+        assertEquals(occurredAt, captor.getValue().getCreatedAt());
         assertSame(result, captor.getValue());
     }
 
@@ -340,6 +341,27 @@ class InventoryOperationsServiceImplTest {
         assertEquals(ErrorCode.BUSINESS_CONFLICT, exception.code());
         verify(inventoryTransactionRepository, never()).save(any());
         assertEquals(INITIAL_QUANTITY, inventory.getQuantityOnHand()); // không đổi khi bị chặn
+    }
+
+    @Test
+    void applyAdjustment_rejectsPositiveLongOverflowWithoutChangingBalanceOrLedger() {
+        inventory.setQuantityOnHand(Long.MAX_VALUE);
+        when(product.getId()).thenReturn(PRODUCT_ID);
+        when(adjustmentItem.getId()).thenReturn(ADJUSTMENT_ITEM_ID);
+        when(adjustmentItem.getProduct()).thenReturn(product);
+        when(adjustmentItem.getQuantityDelta()).thenReturn(1L);
+        when(inventoryTransactionRepository.findByAdjustmentItemId(ADJUSTMENT_ITEM_ID)).thenReturn(Optional.empty());
+        when(inventoryRepository.findByProductIdForUpdate(PRODUCT_ID)).thenReturn(Optional.of(inventory));
+        when(stocktakeItemRepository.findUnresolvedActiveStocktakeItemIdsForUpdate(PRODUCT_ID)).thenReturn(List.of());
+        when(inventoryAdjustmentItemRepository.existsByProductIdAndAdjustment_Status(
+                eq(PRODUCT_ID), eq(InventoryAdjustmentStatus.PENDING))).thenReturn(false);
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.applyAdjustment(adjustmentItem, actor, occurredAt));
+
+        assertEquals(ErrorCode.BUSINESS_CONFLICT, error.code());
+        assertEquals(Long.MAX_VALUE, inventory.getQuantityOnHand());
+        verify(inventoryTransactionRepository, never()).save(any());
     }
 
     @Test

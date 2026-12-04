@@ -235,7 +235,12 @@ public class InventoryOperationsServiceImpl implements InventoryOperationsServic
 
         assertNotBlockedByStocktakeOrAdjustment(productId);
 
-        long newQuantity = inventory.getQuantityOnHand() + delta;
+        long newQuantity;
+        try {
+            newQuantity = Math.addExact(inventory.getQuantityOnHand(), delta);
+        } catch (ArithmeticException overflow) {
+            throw InventoryErrors.quantityOverflow();
+        }
         if (newQuantity < 0) {
             // delta âm làm tồn âm — không cho phép, giống quy tắc check đủ tồn của SALE_OUT.
             throw InventoryErrors.insufficientStock(
@@ -254,6 +259,7 @@ public class InventoryOperationsServiceImpl implements InventoryOperationsServic
         txn.setQuantityDelta(delta);
         txn.setQuantityAfter(newQuantity);
         txn.setOccurredAt(occurredAt);
+        txn.setCreatedAt(occurredAt);
         txn.setRecordedBy(appUserRepository.getReferenceById(actor.userId()));
         txn.setAdjustmentItem(sourceItem);
 
