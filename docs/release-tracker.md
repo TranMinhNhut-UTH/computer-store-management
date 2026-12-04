@@ -4,7 +4,7 @@
 
 Hoàn thành các luồng nghiệp vụ V1, chạy bản tích hợp để demo và chuẩn bị hồ sơ nộp. Giữ [implementation tracker](implementation-tracker.md) làm nguồn lịch sử và bằng chứng. P0/P1/P2 dưới đây là ưu tiên release. Mọi đề xuất thu hẹp scope V1 cần nhóm xác nhận.
 
-TV1 phụ trách Shared Foundation được giao, Identity/Security, Staff, Catalog, Partners, Reports và tích hợp TV1. TV1 sở hữu toàn bộ PAY-001 (Payment) và PAY-002 (Refund), cùng Reports/DEP-008 và tích hợp TV1. Đây là phân công execution do người dùng quyết định cho giai đoạn release rush, thay thế phân công cũ trong tracker lịch sử. Kế hoạch đã có thể triển khai theo quyết định này. TV2 giữ Sales, Returns, Inventory, Purchasing, Stocktake, Adjustment và FND-008–011. Căn cứ [README](../README.md), tracker gốc và phân lớp module hiện có. Hai bên phối hợp qua contract; mỗi bên triển khai module mình.
+TV1 phụ trách Shared Foundation được giao, Identity/Security, Staff, Catalog, Partners, Reports và tích hợp TV1. TV1 sở hữu PAY-001/002, Reports/DEP-008 và tích hợp TV1. Theo quyết định execution hiện hành của người dùng trong release rush, TV1 nhận INV-003 Stocktake, INV-004 Inventory Adjustment và thay đổi shared Inventory Foundation tối thiểu cần cho hai nghiệp vụ này. TV2 tiếp tục giữ Sales, Returns, Purchasing, các Inventory workflows còn lại và FND-008–011. Đây là phân công của người dùng, không ghi nhận TV2 đã xác nhận bàn giao. Implementation tracker giữ lịch sử phân công ban đầu.
 
 Trạng thái: **DONE** đủ evidence nghiệm thu, **READY** có thể bắt đầu, **IN_PROGRESS** đã làm một phần, **BLOCKED** có điều kiện chặn, **VERIFY** có implementation cần xác minh, **DEFERRED** đề xuất hoãn hoặc đã được nhóm xác nhận hoãn.
 
@@ -45,7 +45,7 @@ Source các nhóm trên có ở cả hai ref, ngoại trừ delta remote và tes
 | PAY-001/002 | P0 trên đường tới Cancel/Return. Payment API/UI và Refund core đã vào main. Còn nối Sales/Cancel/Return và xác minh runtime. | **TV1 phụ trách cả cụm theo phân công release.** |
 | SAL-001/002 | P0, provider trung tâm. Draft có thể bắt đầu nhưng Confirm/Cancel cần writer kho, cùng lifecycle và bảo vệ lần lặp. | TV2 giữ cụm Sales, tránh chia người sở hữu một lifecycle. |
 | RET-001 | P0 nhưng cần đơn COMPLETED, đã thu đủ, P07, refund và restock. | TV2 giữ Returns. |
-| INV-003/004 | P0 có thể đi song song với Sales, nhưng cần cùng lock protocol kho và tích hợp với các writer. Chưa thấy feature branch riêng. | TV2 giữ cụm này theo phân công release. |
+| INV-003/004 | TV1 nhận theo quyết định execution mới. Stocktake Start và movement dùng cùng khóa balance, kiểm tra active-stocktake guard dưới transaction rồi mới snapshot/update balance + ledger. | TV1 triển khai Stocktake/Adjustment và shared locking tối thiểu; TV2 giữ Sales/Returns/Purchasing và tích hợp caller vào shared movement contract. |
 
 **Boundary PAY:** TV1 sở hữu service/API ghi nhận thu, projection đã thu/còn thu, UI panel thanh toán và test PAY; triển khai refund nội bộ theo payment gốc, giữ lịch sử, dùng cùng transaction do Cancel/Return của TV2 sở hữu. Void chỉ theo rule ghi nhầm chưa thu và quyền được duyệt. TV2 sở hữu order/return state, Customer guard, stock movement/reversal/restock, UI đơn/trả. Không có refund CRUD độc lập, gateway hay refactor cả package Sales. Các điểm phối hợp là route/security/capability, vị trí gắn panel vào Sales UI, order lock rồi payment locks theo thứ tự thống nhất và contract lỗi. Provider truyền ID/actor/time từ server, cùng transaction, kiểm tra khoản thu/phần refund còn lại và chống ghi lặp. Nếu phát hiện code PAY chưa xuất hiện trong khảo sát, đối chiếu trước khi ghi chồng và tích hợp phần phù hợp.
 
@@ -95,8 +95,8 @@ Source các nhóm trên có ở cả hai ref, ngoại trừ delta remote và tes
 
 ## 8. TV1 / TV2 Execution Queue
 
-- **TV1:** Chốt grant và scope Payment/Refund, hỗ trợ TV2 nối Sales/Cancel/Return, rồi đối soát DEP-008 với writer thật và nghiệm thu theo role.
-- **TV2:** Sales Draft/Confirm và Stock Out → Complete/Cancel nối PAY → Returns nối refund/restock → Stocktake/Adjustment → xác minh Inventory primitives, Purchasing smoke và E2E. Sửa các primitive trước khi caller tương ứng được nghiệm thu. Chuẩn bị các task độc lập và fixture provider song song.
+- **TV1:** INV-003 Stocktake → INV-004 Adjustment, gồm shared locking/guard tối thiểu; tiếp tục Payment/Refund release và DEP-008.
+- **TV2:** Sales Draft/Confirm và Stock Out → Complete/Cancel nối PAY → Returns nối refund/restock → Purchasing smoke/E2E. Các caller phải khóa balance, kiểm tra stocktake guard dưới cùng transaction, rồi ghi balance và movement nguyên tử. Phân công INV-003/004 cho TV1 là quyết định của người dùng, chưa phải xác nhận bàn giao từ TV2.
 
 **Git workflow:** triển khai từng nghiệp vụ trên feature branch từ main mới nhất đã tích hợp. Dùng `feature/tv1-payment`, `feature/tv1-refund`, `feature/tv1-revenue-reports` khi bắt đầu từng cụm. Fetch thường xuyên, commit nhỏ theo scope, test/review rồi merge sớm khi đạt acceptance. Không force push, gộp nghiệp vụ độc lập hoặc đổi quyền sở hữu phần việc của thành viên còn lại.
 
