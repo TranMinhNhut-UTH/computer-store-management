@@ -122,6 +122,18 @@ class ProductInventoryCreationIT {
         expect(409, manager.write("POST", PRODUCTS, input));
         expect(401, anonymous.read(PRODUCT_STOCK + id));
         expect(403, sales.read(PRODUCT_STOCK + id));
+        expect(204, manager.read("/api/v1/reports/access"));
+        expect(403, manager.read("/api/v1/inventory/balances"));
+        expect(403, manager.read(PRODUCT_STOCK + id));
+        db.update("""
+                INSERT INTO permission (code,name,created_at,updated_at)
+                VALUES ('INVENTORY_READ','INVENTORY_READ',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                """);
+        db.update("""
+                INSERT INTO role_permission (role_id,permission_id,created_at)
+                SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r CROSS JOIN permission p
+                WHERE r.code='MANAGER' AND p.code='INVENTORY_READ'
+                """);
         assertProductStock(db, manager, id);
 
         expect(200, manager.write("PUT", PRODUCTS + "/" + id, information("NEW-SKU", 1)));
@@ -134,7 +146,6 @@ class ProductInventoryCreationIT {
     }
 
     private static void assertProductStock(JdbcTemplate db, Session manager, String id) throws Exception {
-        expect(204, manager.read("/api/v1/reports/access"));
         var path = PRODUCT_STOCK + id;
         var empty = expect(200, manager.read(path));
         assertEquals(6, empty.size());
@@ -156,7 +167,6 @@ class ProductInventoryCreationIT {
         db.update("INSERT INTO inventory (product_id,quantity_on_hand,created_at,updated_at) VALUES (?,0,NOW(6),NOW(6))", id);
         expect(404, manager.read(PRODUCT_STOCK + "999999"));
         expect(400, manager.read(PRODUCT_STOCK + "9223372036854775808"));
-        expect(403, manager.read("/api/v1/inventory/balances"));
     }
 
     private static void assertRollback(JdbcTemplate db, Session manager) throws Exception {

@@ -10,7 +10,7 @@
 | GET `/api/v1/reports/inventory/products/{productId}` | `200`. Returns the stock balance for one active Product. |
 | GET `/api/v1/reports/inventory/movements` | `200`. Returns a paginated projection of recorded inventory movements. |
 
-All report routes require a current authenticated session, a server-resolved `MANAGER` role and **all four** existing read permissions. The server checks each request independently. Anonymous or expired sessions receive `401`. Authenticated sessions that lack the role or any required grant receive `403`. The API has no write operations.
+The overview, aggregate inventory and movement reports require a current authenticated session, a server-resolved `MANAGER` role and **all four** existing read permissions. Product stock lookup and Revenue Reports have their own gates below. The server checks each request independently. Anonymous or expired sessions receive `401`. Authenticated sessions that lack a required role or grant receive `403`. The API has no write operations.
 
 | Role | Overview |
 |---|---|
@@ -37,7 +37,7 @@ The response retains `items`, `page`, `size`, `totalElements` and `totalPages`. 
 
 ### Product Stock Visibility V1
 
-The project owner approved stock visibility from Product details for employees who pass the existing MANAGER Reports gate. Product Management uses `GET /api/v1/reports/access` to decide whether to request stock and the lookup independently enforces the same four read grants. `INVENTORY_READ` remains pending and the TV2 Inventory routes retain their existing access rules.
+Product detail requests the lookup when the server advertises `INVENTORY_READ`. The endpoint also requires `INVENTORY_READ` and keeps its existing path and response. Opening Product detail still requires Product access. The lookup adds no role grants and leaves the TV2 Inventory routes unchanged.
 
 The lookup accepts an exact positive decimal Product ID and returns only `productId`, `sku`, `productName`, `quantityOnHand`, `minStockLevel` and `stockStatus`. ID, quantity, and threshold are decimal strings. Status follows the inventory report rules. An invalid ID returns `400`, an unknown or inactive Product returns `404`, and a missing balance for an active Product returns `409 BUSINESS_CONFLICT`. The Product list makes no stock requests.
 
