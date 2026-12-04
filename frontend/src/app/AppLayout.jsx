@@ -15,6 +15,7 @@ import { StaffPage } from '../features/employees/StaffPage.jsx'
 import { ReportsPage } from '../features/reports/ReportsPage.jsx'
 import { InventoryPage } from '../features/inventory/InventoryPage.jsx'
 import { PurchasePage } from '../features/purchases/PurchasePage.jsx'
+import { StocktakePage } from '../features/inventory/StocktakePage.jsx'
 import { AccountSecurityPage } from '../features/account/AccountSecurityPage.jsx'
 import { getUiCapabilities } from '../api/uiCapabilities.js'
 import { LoadingState } from '../components/ui/LoadingState.jsx'
@@ -22,7 +23,7 @@ import { reportsClient } from '../api/reports.js'
 import './shell.css'
 import '../components/ui/ui.css'
 
-const businessPages = { categories: CategoryPage, products: ProductPage, suppliers: SupplierPage, customers: CustomerPage, reports: ReportsPage, employees: StaffPage, inventory: InventoryPage, purchases: PurchasePage }
+const businessPages = { categories: CategoryPage, products: ProductPage, suppliers: SupplierPage, customers: CustomerPage, reports: ReportsPage, employees: StaffPage, inventory: InventoryPage, purchases: PurchasePage, stocktake: StocktakePage }
 
 const tabletQuery = '(min-width: 768px)'
 const desktopQuery = '(min-width: 1024px)'
