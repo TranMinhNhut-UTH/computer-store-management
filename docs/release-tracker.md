@@ -140,6 +140,14 @@ V13 tạo bảng audit Reject. V14 đăng ký 12 mã và V15 cấp 15 cặp theo
 
 **Evidence nhánh release finalization tại `ed09b27`:** Maven package 591/591, frontend 168/168, production build PASS. `StocktakeWorkflowIT` chạy V13–V15 bằng Flyway trên MySQL tách biệt với baseline test V12, đọc lại đủ 12 mã và đúng 15 cặp. Đã kiểm tra Cancel/reproposal, Reject/audit/kiểm kê lại, rollback khi ghi audit lỗi, Reject trùng, Approve cạnh tranh Reject và movement cạnh tranh chuyển restriction. `PurchaseWorkflowIT` 3/3, `PaymentRecordingIT`, `RefundWorkflowIT` và `RevenueReportIT` đều PASS. Chưa chạy runner trên history và dữ liệu môi trường đích, chưa smoke với writer Sales/Returns thật.
 
+#### Nghiệm thu runtime release finalization
+
+- Source `8d6a724` đã merge và push main. Backend package 591/591 PASS, gồm Purchasing, Stocktake, Payment, Refund, Revenue và security regression. So với 592 test của revision trước, bỏ sáu lượt tham số chỉ kiểm tra Reject/Cancel còn provisional, thêm hai test policy/service và chạy thêm ba integration class Payment/Refund/Revenue. Không có test class bị xóa hoặc disable.
+- MySQL 8.0.46 riêng dùng datadir mới, named pipe và TCP tắt. Flyway V13–V15 PASS với baseline V12 dựng lại, trên cả schema không có dữ liệu nghiệp vụ và schema đã seed tài khoản/số dư. Dữ liệu seed được bảo toàn, lần chạy lại không ghi thêm, đúng 12 mã và 15 grant, không có grant mới cho ADMIN hoặc REFUND_CREATE. Kiểm tra audit từ chối lý do trống, actor không tồn tại và audit trùng đều bị DB chặn. Chuỗi clean V1–V15 chạy được V1 rồi dừng tại V2 do guard target lịch sử; chưa nghiệm thu full history ở môi trường đích.
+- HTTP thật với grants do migration tạo ra: kiểm đếm khớp giải phóng SKU; approval cập nhật balance/ledger đúng một lần; Reject ghi audit và giữ khóa đến lúc phiếu kiểm kê lại hoàn tất; Cancel giữ khóa cho đến khi đề xuất thay thế được duyệt. Anonymous, CSRF thiếu, role sai, Manager tự approve/reject đều bị từ chối đúng policy.
+- Chrome trên frontend build thật: Warehouse thấy chứng từ và thao tác Stocktake/Adjustment. Manager chỉ có hai grant Revenue đã dùng được bộ lọc và xem số liệu sau khi tách cổng UI Revenue khỏi Basic Reports. Frontend 169/169 và production build PASS.
+- Payment đọc theo đơn tự lập, Sales Staff ghi thu, Manager chỉ đọc được xác minh bằng đơn fixture. Revenue date filter, dữ liệu trả về và role đã xác minh trên runtime cô lập. DEP-008 và Payment vẫn chờ writer/caller Sales/Returns thật. Refund giữ deny. Giữ mặc định tắt cho Inventory, Payment và Revenue đến khi rollout môi trường đích và nghiệm thu các điều kiện còn lại. INV-003/004 vẫn IN_PROGRESS.
+
 ### D10/D12 và P07 cần nhóm xác nhận
 
 Ma trận đề xuất tối thiểu dưới đây dựa trên [D10/D12 và các mục Sales/Reports](authorization-permission-matrix.md#d10--trạng-thái-chứng-từ-và-ownership), FR-PAY-01–06 và FR-RPT-01/02/05. Các ô là phạm vi đề xuất, chưa phải quyền đã phát hành. Mặc định từ chối truy cập ngoài phạm vi đã xác định.
