@@ -5,6 +5,7 @@ import { Card } from '../../components/ui/Card.jsx'
 import { EmptyState } from '../../components/ui/EmptyState.jsx'
 import { LoadingState } from '../../components/ui/LoadingState.jsx'
 import { PageHeader } from '../../components/ui/PageHeader.jsx'
+import { RevenueReportPanel } from './RevenueReportPanel.jsx'
 import { RecordPagination } from '../../components/ui/RecordPagination.jsx'
 import { StatusBadge } from '../../components/ui/StatusBadge.jsx'
 import { Button } from '../../components/ui/Button.jsx'
@@ -171,7 +172,7 @@ function InventoryMovementReport() {
   </Card>
 }
 
-export function ReportsPage() {
+export function ReportsPage({ permissions = [] }) {
   const [request, setRequest] = useState({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
@@ -220,10 +221,11 @@ export function ReportsPage() {
       </Card>
       <InventoryReport />
       <InventoryMovementReport />
-      <Card className="reports-breakdown">
+      {permissions.includes('REPORT_REVENUE_READ') && permissions.includes('REPORT_SALES_READ')
+        ? <RevenueReportPanel /> : <Card className="reports-breakdown">
         <h2>Số liệu chưa khả dụng</h2>
         <p className="csm-muted">Doanh thu, số bán và trả hàng đang chờ tích hợp dữ liệu giao dịch.</p>
-      </Card>
+      </Card>}
     </>}
   </section>
 }

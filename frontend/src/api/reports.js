@@ -12,6 +12,9 @@ const isCount = value => Number.isSafeInteger(value) && value >= 0
 const isBreakdown = value => [value?.total, value?.active, value?.inactive].every(isCount)
   && value.total === value.active + value.inactive
 const isQuantity = value => typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value)
+const signedInteger = value => typeof value === 'string' && /^(0|-?[1-9][0-9]*)$/.test(value)
+const isDifference = (total, a, b) => signedInteger(total) && isQuantity(a) && isQuantity(b)
+  && BigInt(total) === BigInt(a) - BigInt(b)
 
 function isStockBalance(row) {
   if (!['sku', 'productName'].every(key => typeof row?.[key] === 'string')
@@ -25,6 +28,18 @@ function isStockBalance(row) {
 export function createReportsClient(fetchRequest) {
   const request = createApiTransport(fetchRequest)
   return {
+    async getRevenue({ fromDate, toDate, page = 0, size = 20 }, options) {
+      const params = new URLSearchParams({ fromDate, toDate, page: String(page), size: String(size) })
+      const data = await request(base + '/revenue?' + params, options)
+      validateListPage(data, page, size)
+      const summary = data.summary
+      if (!isDifference(summary?.netRevenue, summary?.grossRevenue, summary?.returnValue)
+          || !isDifference(summary?.netQuantity, summary?.quantitySold, summary?.quantityReturned)
+          || !data.items.every(row => typeof row?.productId === 'string' && /^[1-9][0-9]*$/.test(row.productId)
+            && typeof row.sku === 'string' && typeof row.productName === 'string'
+            && isDifference(row.netQuantity, row.quantitySold, row.quantityReturned))) throw new ApiError(502)
+      return data
+    },
     async canViewOverview(options) {
       return await request(base + '/access', options) === null
     },
