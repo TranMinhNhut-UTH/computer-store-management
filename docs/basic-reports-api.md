@@ -51,11 +51,19 @@ Optional `q` matches the Product name or SKU (literal substring, up to 200 chara
 
 Paging is zero-based with size 1–100 (default 20) and the standard `items/page/size/totalElements/totalPages` fields. Results are ordered by occurrence time descending, then ledger ID descending. The ledger ID stays internal. The page and count share a repeatable-read database snapshot.
 
+## Revenue and sales quantities V1
+
+`GET /api/v1/reports/revenue?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD&page=0&size=20` is disabled by default. The preview switch is `csm.revenue-reports.enabled`. Before release, confirm P07, verify the Sales/Returns providers on the integrated build and verify the actual grants. The endpoint requires MANAGER with both `REPORT_REVENUE_READ` and `REPORT_SALES_READ`. The Reports screen displays the date form when the server advertises both grants.
+
+Both dates are required and inclusive in the Vietnam business calendar. The P07 working assumption converts them to UTC `[start, end)`. The response has standard P05 pagination plus `summary` with `grossRevenue`, `returnValue`, `netRevenue`, `quantitySold`, `quantityReturned`, and `netQuantity`, all exact decimal strings. Invalid dates or paging return 400. Product rows are grouped by product ID, use the current SKU and name, and sort by SKU then ID. Items include sold, returned and net quantities as strings. A return-only period may have negative net values.
+
+Revenue uses COMPLETED orders by `completed_at`. Return value uses CONFIRMED returns linked to COMPLETED orders by `confirmed_at`, counting quantity returned even if nothing was restocked. The report validates the order linkage when joining return lines. Aggregate queries use a repeatable-read snapshot and keep order totals separate from line totals. Refunds are not deducted again. Internal cash reconciliation uses RECORDED payments by `paid_at` and refund events by `refunded_at`. It is separate from revenue and is not exposed by this API. Outstanding amounts remain in the per-order Payment summary.
+
 ## TV2 handoff and deferred metrics
 
 | Pending reports | Readiness prerequisite |
 |---|---|
-| Net revenue, units sold and units returned | `DEP-008`, `SAL-001/002`, `PAY-001/002` and `RET-001`. Reconcile fixtures covering completed and canceled orders, confirmed returns and refunds. Apply the approved formula of completed-order revenue minus confirmed-return value, without subtracting cash refunds again. Establish the report period and timezone boundary under P07 before releasing a date filter. |
+| Net revenue, units sold and units returned | `DEP-008`, `SAL-001/002`, `PAY-001/002` and `RET-001`. The projection and UI can be verified against isolated fixtures. Release still requires provider reconciliation, P07 and runtime grants. |
 | Ledger population | TV2 workflows supply the recorded movements. Current balances, low-stock reporting and the movement report read existing data independently. |
 
 TV2 owns the source workflows and data reconciliation. TV1 owns the report projection, authorization and UI. Profit, bulk export and transaction drill-down are outside this delivery.
