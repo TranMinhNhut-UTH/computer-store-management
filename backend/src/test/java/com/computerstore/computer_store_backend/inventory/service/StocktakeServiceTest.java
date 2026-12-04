@@ -147,12 +147,31 @@ class StocktakeServiceTest {
         assertEquals(NOW, counted.getCountedAt());
         assertEquals(NOW, counted.getUpdatedAt());
         assertEquals(NOW, stocktake.getUpdatedAt());
+        assertEquals(StocktakeStatus.PENDING_APPROVAL, stocktake.getStatus());
+        assertNull(stocktake.getCompletedAt());
 
         assertEquals(-2L, StocktakeService.discrepancy(item(stocktake, balance.getProduct(), 10L, 8L)));
         assertEquals(0L, StocktakeService.discrepancy(item(stocktake, balance.getProduct(), 10L, 10L)));
         verify(items).save(item);
         verify(stocktakes).save(stocktake);
         assertEquals(12L, balance.getQuantityOnHand(), "Counting must not modify the live inventory balance.");
+    }
+
+    @Test
+    void exactCountCompletesDocumentAndReleasesTheSku() {
+        var stocktake = stocktake(70L, StocktakeStatus.IN_PROGRESS);
+        var balance = balance(1L, 12L, true);
+        var item = item(stocktake, balance.getProduct(), 10L, null);
+        when(stocktakes.findByIdForUpdate(70L)).thenReturn(Optional.of(stocktake));
+        when(inventory.findByProductIdForUpdate(1L)).thenReturn(Optional.of(balance));
+        when(items.findAllByStocktake_IdOrderByProduct_Id(70L)).thenReturn(List.of(item));
+
+        service.count(70L, 1L, 10L);
+
+        assertEquals(StocktakeStatus.COMPLETED, stocktake.getStatus());
+        assertEquals(NOW, stocktake.getCompletedAt());
+        assertEquals(12L, balance.getQuantityOnHand());
+        verify(stocktakes).save(stocktake);
     }
 
     @Test

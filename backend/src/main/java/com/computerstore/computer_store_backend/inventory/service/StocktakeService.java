@@ -7,18 +7,25 @@ import com.computerstore.computer_store_backend.inventory.entity.Inventory;
 import com.computerstore.computer_store_backend.inventory.entity.Stocktake;
 import com.computerstore.computer_store_backend.inventory.entity.StocktakeItem;
 import com.computerstore.computer_store_backend.inventory.entity.StocktakeStatus;
+import com.computerstore.computer_store_backend.inventory.dto.response.StocktakeItemResponse;
+import com.computerstore.computer_store_backend.inventory.dto.response.StocktakePageResponse;
+import com.computerstore.computer_store_backend.inventory.dto.response.StocktakeResponse;
+import com.computerstore.computer_store_backend.inventory.dto.response.StocktakeSummaryResponse;
 import com.computerstore.computer_store_backend.inventory.repository.InventoryRepository;
 import com.computerstore.computer_store_backend.inventory.repository.StocktakeItemRepository;
 import com.computerstore.computer_store_backend.inventory.repository.StocktakeRepository;
 import com.computerstore.computer_store_backend.shared.error.BusinessException;
 import com.computerstore.computer_store_backend.shared.error.ErrorCode;
 import com.computerstore.computer_store_backend.shared.time.UtcTimeProvider;
+import com.computerstore.computer_store_backend.shared.pagination.ListPagination;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.data.domain.Pageable;
 
 @Service
 public class StocktakeService {
@@ -38,6 +45,32 @@ public class StocktakeService {
         this.users = users;
         this.permissions = permissions;
         this.time = time;
+    }
+
+    @Transactional(readOnly = true)
+    public StocktakePageResponse list(int page, int size) {
+        permissions.requirePermission("STOCKTAKE_READ");
+        Pageable pageable = ListPagination.request(page, size, "startedAt",
+                () -> invalid("Invalid stocktake pagination."));
+        var result = stocktakes.findAllByOrderByStartedAtDescIdDesc(pageable);
+        return new StocktakePageResponse(result.getContent().stream().map(stocktake ->
+                new StocktakeSummaryResponse(stocktake.getId().toString(), stocktake.getStocktakeNo(),
+                        stocktake.getStatus().name(), stocktake.getPerformedBy().getUsername(),
+                        instant(stocktake.getStartedAt()), instant(stocktake.getCompletedAt()))).toList(),
+                result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public StocktakeResponse detail(long stocktakeId) {
+        permissions.requirePermission("STOCKTAKE_READ");
+        Stocktake stocktake = stocktakes.findWithActorById(stocktakeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Stocktake was not found."));
+        List<StocktakeItemResponse> itemResponses = items.findAllByStocktake_IdOrderByProduct_Id(stocktakeId)
+                .stream().map(item -> itemResponse(item, stocktake.getStatus())).toList();
+        return new StocktakeResponse(stocktake.getId().toString(), stocktake.getStocktakeNo(),
+                stocktake.getStatus().name(), stocktake.getPerformedBy().getUsername(),
+                instant(stocktake.getStartedAt()), instant(stocktake.getCompletedAt()), stocktake.getNotes(),
+                itemResponses);
     }
 
     @Transactional
@@ -93,13 +126,13 @@ public class StocktakeService {
         return stocktake;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StocktakeItem count(long stocktakeId, long productId, Long countedQuantity) {
-        CurrentActor actor = permissions.requirePermission("STOCKTAKE_COUNT");
+        permissions.requirePermission("STOCKTAKE_COUNT");
         if (countedQuantity == null || countedQuantity < 0) throw invalid("Counted quantity must be non-negative.");
         // Keep the global lock order consistent with Start and inventory writers: balance first,
         // then stocktake/item rows. This avoids a balance/header lock inversion during concurrent count/movement.
-        Inventory balance = inventory.findByProductIdForUpdate(productId)
+        inventory.findByProductIdForUpdate(productId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Inventory balance was not found."));
         Stocktake stocktake = stocktakes.findByIdForUpdate(stocktakeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Stocktake was not found."));
@@ -117,6 +150,13 @@ public class StocktakeService {
         item.setUpdatedAt(now);
         stocktake.setUpdatedAt(now);
         items.save(item);
+        List<StocktakeItem> currentItems = items.findAllByStocktake_IdOrderByProduct_Id(stocktakeId);
+        if (currentItems.stream().allMatch(candidate -> candidate.getCountedAt() != null)) {
+            boolean hasVariance = currentItems.stream().anyMatch(candidate -> discrepancy(candidate) != 0);
+            stocktake.setStatus(hasVariance
+                    ? StocktakeStatus.PENDING_APPROVAL : StocktakeStatus.COMPLETED);
+            if (!hasVariance) stocktake.setCompletedAt(now);
+        }
         stocktakes.save(stocktake);
         return item;
     }
@@ -126,6 +166,21 @@ public class StocktakeService {
             throw invalid("The item has not been counted.");
         }
         return Math.subtractExact(item.getCountedQuantity(), item.getSystemQuantity());
+    }
+
+    private static StocktakeItemResponse itemResponse(StocktakeItem item, StocktakeStatus status) {
+        Long count = item.getCountedQuantity();
+        String restriction = status == StocktakeStatus.COMPLETED || status == StocktakeStatus.CANCELLED ? "RELEASED"
+                : item.getCountedAt() == null ? "WAITING_FOR_COUNT"
+                : count.equals(item.getSystemQuantity()) ? "RELEASED" : "WAITING_FOR_ADJUSTMENT";
+        return new StocktakeItemResponse(item.getId().toString(), item.getProduct().getId().toString(),
+                item.getProduct().getSku(), item.getProduct().getName(), item.getSystemQuantity().toString(),
+                count == null ? null : count.toString(), count == null ? null : Long.toString(discrepancy(item)),
+                instant(item.getSnapshotAt()), instant(item.getCountedAt()), restriction);
+    }
+
+    private static java.time.Instant instant(java.time.LocalDateTime value) {
+        return value == null ? null : value.toInstant(ZoneOffset.UTC);
     }
 
     private static String normalizeDocumentNo(String value) {

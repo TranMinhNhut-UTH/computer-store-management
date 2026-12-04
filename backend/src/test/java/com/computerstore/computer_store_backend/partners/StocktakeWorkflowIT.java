@@ -46,6 +46,7 @@ class StocktakeWorkflowIT {
             JdbcTemplate db = ReportsOverviewIT.initializeWithoutFlyway(mysql);
             db.execute("ALTER TABLE app_user ADD COLUMN session_version BIGINT NOT NULL DEFAULT 0");
             StaffManagementIT.fixture(db, "stocktake.fixture", "WAREHOUSE_STAFF");
+            StaffManagementIT.fixture(db, "manager.stocktake", "MANAGER");
             seed(db);
             var source = mysql.dataSource(ReportsOverviewIT.SCHEMA);
             try (var app = SpringApplication.run(ComputerStoreBackendApplication.class,
@@ -63,6 +64,33 @@ class StocktakeWorkflowIT {
                 CurrentActor currentActor = new CurrentActor(actorId, "stocktake.fixture");
                 var transactions = new TransactionTemplate(app.getBean(PlatformTransactionManager.class));
 
+                // Real HTTP/filter-chain coverage: anonymous is 401, manager is read-only,
+                // Warehouse can start and count.
+                int port = ((org.springframework.boot.web.server.context.WebServerApplicationContext) app)
+                        .getWebServer().getPort();
+                String stocktakePath = "/api/v1/stocktakes";
+                assertEquals(401, new StaffManagementIT.Session(port).read(stocktakePath).statusCode());
+                var warehouseHttp = new StaffManagementIT.Session(port);
+                warehouseHttp.login("stocktake.fixture");
+                var managerHttp = new StaffManagementIT.Session(port);
+                managerHttp.login("manager.stocktake");
+                StaffManagementIT.expect(200, warehouseHttp.read(stocktakePath));
+                StaffManagementIT.expect(403, managerHttp.write("POST", stocktakePath,
+                        java.util.Map.of("stocktakeNo", "ST-MANAGER-DENIED", "productIds", List.of("9"))));
+                assertEquals(403, warehouseHttp.send("POST", stocktakePath,
+                        java.util.Map.of("stocktakeNo", "ST-CSRF-DENIED", "productIds", List.of("9")), null).statusCode());
+                assertEquals(400, warehouseHttp.write("POST", stocktakePath,
+                        java.util.Map.of("stocktakeNo", "ST-NUMERIC-ID", "productIds", List.of(9))).statusCode());
+                var httpStarted = StaffManagementIT.expect(201, warehouseHttp.write("POST", stocktakePath,
+                        java.util.Map.of("stocktakeNo", "ST-HTTP", "productIds", List.of("9"))));
+                String httpStocktakeId = httpStarted.get("id").asString();
+                assertEquals("6", httpStarted.get("items").get(0).get("systemQuantity").asString());
+                assertEquals(400, warehouseHttp.write("POST", stocktakePath + "/" + httpStocktakeId + "/items/9/count",
+                        java.util.Map.of("countedQuantity", 7)).statusCode());
+                var httpCounted = StaffManagementIT.expect(200, warehouseHttp.write("POST",
+                        stocktakePath + "/" + httpStocktakeId + "/items/9/count",
+                        java.util.Map.of("countedQuantity", "6")));
+                assertEquals("COMPLETED", httpCounted.get("status").asString());
                 // A committed movement before Start is part of the snapshot.
                 asActor(actor, () -> transactions.execute(status -> {
                     PurchaseItem sourceItem = purchaseItems.findById(1L).orElseThrow();
@@ -216,13 +244,16 @@ class StocktakeWorkflowIT {
     private static void seed(JdbcTemplate db) {
         db.update("""
                 INSERT INTO permission (code,name,created_at,updated_at) VALUES
+                ('STOCKTAKE_READ','STOCKTAKE_READ',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
                 ('STOCKTAKE_START','STOCKTAKE_START',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
                 ('STOCKTAKE_COUNT','STOCKTAKE_COUNT',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
                 """);
         db.update("""
                 INSERT INTO role_permission (role_id,permission_id,created_at)
                 SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r JOIN permission p
-                WHERE r.code='WAREHOUSE_STAFF' AND p.code IN ('STOCKTAKE_START','STOCKTAKE_COUNT')
+                WHERE (r.code='WAREHOUSE_STAFF' AND p.code IN
+                    ('STOCKTAKE_READ','STOCKTAKE_START','STOCKTAKE_COUNT'))
+                   OR (r.code='MANAGER' AND p.code IN ('STOCKTAKE_READ'))
                 """);
         db.update("INSERT INTO category (id,code,name,is_active,created_at,updated_at) VALUES "
                 + "(1,'STOCKTAKE','Stocktake fixture',TRUE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
@@ -276,8 +307,12 @@ class StocktakeWorkflowIT {
     }
 
     private static Authentication authenticate(AuthenticationManager manager) {
+        return authenticate(manager, "stocktake.fixture");
+    }
+
+    private static Authentication authenticate(AuthenticationManager manager, String username) {
         return manager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(
-                "stocktake.fixture", StaffManagementIT.PASSWORD));
+                username, StaffManagementIT.PASSWORD));
     }
 
     private static <T> T asActor(Authentication authentication, Callable<T> action) throws Exception {

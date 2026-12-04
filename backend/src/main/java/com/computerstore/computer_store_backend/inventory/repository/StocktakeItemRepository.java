@@ -11,11 +11,15 @@ public interface StocktakeItemRepository extends JpaRepository<StocktakeItem, Lo
             select item.id from stocktake_item item
             join stocktake document on document.id = item.stocktake_id
             where item.product_id = :productId
-              and document.status = 'IN_PROGRESS'
-              and (item.counted_at is null or item.counted_quantity <> item.system_quantity)
+              and ((document.status = 'IN_PROGRESS'
+                    and (item.counted_at is null or item.counted_quantity <> item.system_quantity))
+                   or (document.status = 'PENDING_APPROVAL'
+                    and item.counted_quantity <> item.system_quantity))
             for update
             """, nativeQuery = true)
     List<Long> findUnresolvedActiveStocktakeItemIdsForUpdate(@Param("productId") Long productId);
-    List<StocktakeItem> findAllByStocktake_IdOrderByProduct_Id(Long stocktakeId);
+    @Query("select i from StocktakeItem i join fetch i.product p join fetch p.category " +
+            "where i.stocktake.id = :stocktakeId order by i.product.id")
+    List<StocktakeItem> findAllByStocktake_IdOrderByProduct_Id(@Param("stocktakeId") Long stocktakeId);
     boolean existsByStocktake_IdAndProduct_Id(Long stocktakeId, Long productId);
 }

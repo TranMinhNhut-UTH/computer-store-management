@@ -17,7 +17,8 @@ public class UiCapabilitiesController {
             CATEGORY_READ, CATEGORY_CREATE, CATEGORY_UPDATE, CATEGORY_DEACTIVATE,
             PRODUCT_READ, PRODUCT_CREATE, PRODUCT_PRICE_UPDATE, SUPPLIER_READ, CUSTOMER_READ,
             INVENTORY_READ, INVENTORY_LEDGER_READ, PURCHASE_READ, PURCHASE_CREATE,
-            PURCHASE_UPDATE, PURCHASE_CONFIRM, PURCHASE_CANCEL);
+            PURCHASE_UPDATE, PURCHASE_CONFIRM, PURCHASE_CANCEL,
+            STOCKTAKE_READ, STOCKTAKE_START, STOCKTAKE_COUNT);
     private final RoleResolutionService roles;
     private final boolean staffManagement;
     @Value("${csm.payment.enabled:false}")
