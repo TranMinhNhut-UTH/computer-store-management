@@ -1,12 +1,17 @@
 package com.computerstore.computer_store_backend.partners;
 
+import com.computerstore.computer_store_backend.ComputerStoreBackendApplication;
 import com.computerstore.computer_store_backend.partners.SupplierPermissionRolloutIT.DisposableMysql;
 import com.computerstore.computer_store_backend.sales.entity.PaymentMethod;
 import com.computerstore.computer_store_backend.sales.service.PaymentService;
 import com.computerstore.computer_store_backend.shared.error.BusinessException;
 import com.computerstore.computer_store_backend.shared.error.ErrorCode;
 import java.nio.file.Path;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -14,12 +19,16 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.dao.DataAccessException;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static com.computerstore.computer_store_backend.partners.StaffManagementIT.expect;
 
 class PaymentRecordingIT {
     @TempDir Path directory;
@@ -39,6 +48,16 @@ class PaymentRecordingIT {
                     INSERT INTO role_permission (role_id,permission_id,created_at)
                     SELECT id,1,UTC_TIMESTAMP(6) FROM app_role WHERE code='SALES_STAFF'
                     """);
+            StaffManagementIT.fixture(db, "payment.manager", "MANAGER");
+            StaffManagementIT.fixture(db, "payment.admin", "ADMIN");
+            db.update("""
+                    INSERT INTO permission (id,code,name,created_at,updated_at)
+                    VALUES (2,'PAYMENT_READ','PAYMENT_READ',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                    """);
+            db.update("""
+                    INSERT INTO role_permission (role_id,permission_id,created_at)
+                    SELECT id,2,UTC_TIMESTAMP(6) FROM app_role WHERE code IN ('MANAGER','SALES_STAFF')
+                    """);
             db.update("""
                     INSERT INTO sales_order
                       (id,order_no,status,created_by,confirmed_by,confirmed_at,total_amount,created_at,updated_at)
@@ -54,7 +73,11 @@ class PaymentRecordingIT {
                       FROM app_user WHERE username='payment.fixture'
                     """);
 
-            try (var app = StaffManagementIT.runApp(mysql, 0)) {
+            var source = mysql.dataSource(ReportsOverviewIT.SCHEMA);
+            try (var app = SpringApplication.run(ComputerStoreBackendApplication.class,
+                    "--spring.datasource.url=" + source.getURL(), "--spring.datasource.username=root",
+                    "--spring.datasource.password=", "--spring.flyway.enabled=false", "--spring.jpa.hibernate.ddl-auto=validate",
+                    "--csm.payment.enabled=true", "--server.address=127.0.0.1", "--server.port=0", "--logging.level.root=WARN")) {
                 var service = app.getBean(PaymentService.class);
                 var authentication = app.getBean(AuthenticationManager.class);
                 var actor = authenticate(authentication);
@@ -94,9 +117,10 @@ class PaymentRecordingIT {
                         CREATE TRIGGER payment_test_failure AFTER INSERT ON payment FOR EACH ROW
                         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Forced payment persistence failure'
                         """);
+                var rollbackKey = UUID.randomUUID();
                 try {
                     assertThrows(DataAccessException.class,
-                            () -> asActor(actor, () -> service.recordPayment(1, "20", PaymentMethod.CASH)));
+                            () -> asActor(actor, () -> service.recordPayment(1, "20", PaymentMethod.CASH, rollbackKey)));
                 } finally {
                     db.execute("DROP TRIGGER payment_test_failure");
                 }
@@ -105,10 +129,78 @@ class PaymentRecordingIT {
                 assertEquals("80", db.queryForObject(
                         "SELECT SUM(amount) FROM payment WHERE order_id=1 AND status='RECORDED'", String.class));
                 assertEquals("CONFIRMED", db.queryForObject("SELECT status FROM sales_order WHERE id=1", String.class));
-                assertEquals("0", asActor(actor, () -> service.recordPayment(1, "20", PaymentMethod.CASH))
+                assertEquals("0", asActor(actor, () -> service.recordPayment(1, "20", PaymentMethod.CASH, rollbackKey))
                         .outstandingAmount());
+                int port = ((WebServerApplicationContext) app).getWebServer().getPort();
+                verifyHttpAndRetries(db, port);
             }
         }
+    }
+
+    private static void verifyHttpAndRetries(JdbcTemplate db, int port) throws Exception {
+        db.update("""
+                INSERT INTO sales_order (id,order_no,status,created_by,confirmed_by,confirmed_at,total_amount,created_at,updated_at)
+                SELECT 9007199254740993,'ORDER-HTTP','CONFIRMED',created_by,confirmed_by,confirmed_at,
+                       9999999999999999999,created_at,updated_at FROM sales_order WHERE id=1
+                """);
+        String path = "/api/v1/sales-orders/9007199254740993/payments";
+        var anonymous = new StaffManagementIT.Session(port);
+        var sales = new StaffManagementIT.Session(port);
+        var second = new StaffManagementIT.Session(port);
+        var manager = new StaffManagementIT.Session(port);
+        var admin = new StaffManagementIT.Session(port);
+        expect(401, anonymous.read(path));
+        sales.login("payment.fixture");
+        second.login("payment.fixture");
+        manager.login("payment.manager");
+        admin.login("payment.admin");
+        expect(403, admin.read(path));
+        var key = UUID.randomUUID();
+        var body = Map.of("amount", "9007199254740993", "method", "CARD");
+        expect(403, send(manager, post(manager, path, body, key, true)));
+        expect(403, send(sales, post(sales, path, body, key, false)));
+        expect(400, sales.write("POST", path, body));
+        expect(400, send(sales, post(sales, path, Map.of("amount", 10, "method", "CARD"), key, true)));
+
+        var firstRequest = post(sales, path, body, key, true);
+        var secondRequest = post(second, path, body, key, true);
+        var a = sales.sendAsync(firstRequest);
+        var b = second.sendAsync(secondRequest);
+        var responses = List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS));
+        assertEquals(List.of(200, 201), responses.stream().map(HttpResponse::statusCode).sorted().toList());
+        var created = expect(201, responses.stream().filter(r -> r.statusCode() == 201).findFirst().orElseThrow());
+        var replay = expect(200, send(sales, post(sales, path, body, key, true)));
+        assertEquals(created.get("paymentNo").asString(), replay.get("paymentNo").asString());
+        assertTrue(replay.get("replayed").asBoolean());
+        expect(409, send(sales, post(sales, path, Map.of("amount", "1", "method", "CARD"), key, true)));
+        expect(409, send(sales, post(sales, path, Map.of("amount", "9007199254740993", "method", "CASH"), key, true)));
+        expect(201, send(sales, post(sales, path, body, UUID.randomUUID(), true)));
+
+        var history = expect(200, manager.read(path + "?size=1"));
+        assertEquals("9007199254740993", history.get("orderId").asString());
+        assertTrue(history.get("orderId").isString());
+        assertEquals("18014398509481986", history.get("paidAmount").asString());
+        assertTrue(history.get("paidAmount").isString());
+        assertEquals(2L, history.get("totalElements").asLong());
+        var payment = history.get("items").get(0);
+        assertTrue(payment.get("amount").isString());
+        assertTrue(payment.get("paidAt").asString().endsWith("Z"));
+        assertEquals("payment.fixture", db.queryForObject("""
+                SELECT u.username FROM payment p JOIN app_user u ON p.recorded_by=u.id WHERE p.payment_no=?
+                """, String.class, created.get("paymentNo").asString()));
+        db.update("UPDATE sales_order SET total_amount=18014398509481986 WHERE id=9007199254740993");
+        expect(200, send(sales, post(sales, path, body, key, true)));
+        expect(409, send(sales, post(sales, path, body, UUID.randomUUID(), true)));
+    }
+
+    private static HttpRequest post(StaffManagementIT.Session session, String path, Object body, UUID key,
+            boolean csrf) throws Exception {
+        return HttpRequest.newBuilder(session.request("POST", path, body, csrf ? session.csrf() : null),
+                (name, value) -> true).header("Idempotency-Key", key.toString()).build();
+    }
+
+    private static HttpResponse<String> send(StaffManagementIT.Session session, HttpRequest request) throws Exception {
+        return session.client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private static Authentication authenticate(AuthenticationManager authentication) {

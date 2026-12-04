@@ -39,10 +39,11 @@ public class SecurityConfig {
             ApiAuthenticationEntryPoint entryPoint, ApiAccessDeniedHandler deniedHandler,
             SecurityContextRepository contexts, CsrfTokenRepository csrfTokens,
             XorCsrfTokenRequestAttributeHandler csrfHandler, AppUserRepository users, Clock clock,
-            @Value("${csm.staff-management.enabled:false}") boolean staffManagement) throws Exception {
+            @Value("${csm.staff-management.enabled:false}") boolean staffManagement,
+            @Value("${csm.payment.enabled:false}") boolean payment) throws Exception {
         // Verify the Customer V9 grants before deploying this release.
         return buildApiSecurityFilterChain(http, entryPoint, deniedHandler, contexts, csrfTokens, csrfHandler,
-                users, clock, true, staffManagement);
+                users, clock, true, staffManagement, payment);
     }
 
     SecurityFilterChain buildApiSecurityFilterChain(HttpSecurity http,
@@ -50,6 +51,15 @@ public class SecurityConfig {
             SecurityContextRepository contexts, CsrfTokenRepository csrfTokens,
             XorCsrfTokenRequestAttributeHandler csrfHandler, AppUserRepository users, Clock clock, boolean customerReleased,
             boolean staffManagement) throws Exception {
+        return buildApiSecurityFilterChain(http, entryPoint, deniedHandler, contexts, csrfTokens, csrfHandler,
+                users, clock, customerReleased, staffManagement, false);
+    }
+
+    private SecurityFilterChain buildApiSecurityFilterChain(HttpSecurity http,
+            ApiAuthenticationEntryPoint entryPoint, ApiAccessDeniedHandler deniedHandler,
+            SecurityContextRepository contexts, CsrfTokenRepository csrfTokens,
+            XorCsrfTokenRequestAttributeHandler csrfHandler, AppUserRepository users, Clock clock, boolean customerReleased,
+            boolean staffManagement, boolean payment) throws Exception {
         return http
                 .addFilterBefore(new SessionVersionFilter(users, entryPoint, clock), CsrfFilter.class)
                 .addFilterAfter(new SessionVersionFilter.Activity(clock, entryPoint), AuthorizationFilter.class)
@@ -89,6 +99,10 @@ public class SecurityConfig {
                                 .requestMatchers(HttpMethod.POST, "/api/v1/employees", "/api/v1/employees/{id}/lock",
                                         "/api/v1/employees/{id}/unlock").authenticated()
                                 .requestMatchers(HttpMethod.PUT, "/api/v1/employees/{id}", "/api/v1/employees/{id}/roles").authenticated();
+                    }
+                    if (payment) {
+                        authorize.requestMatchers(HttpMethod.GET, "/api/v1/sales-orders/{id}/payments").authenticated()
+                                .requestMatchers(HttpMethod.POST, "/api/v1/sales-orders/{id}/payments").authenticated();
                     }
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/reports/access", "/api/v1/reports/overview",
                                     "/api/v1/reports/inventory", "/api/v1/reports/inventory/movements",
