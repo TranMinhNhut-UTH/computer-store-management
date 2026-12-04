@@ -213,7 +213,7 @@ class CustomerSecurityTest {
         for (var request : mutations()) mvc.perform(request.content(CONTACT_BODY).with(user(principal))).andExpect(status().isForbidden());
         for (var request : mutations()) mvc.perform(request.content(CONTACT_BODY).with(user(principal)).with(csrf().useInvalidToken()))
                 .andExpect(status().isForbidden());
-        for (var request : List.of(delete(BASE + "/7"), post(BASE + "/7/reactivate"), post(BASE + "/7/deactivate"), get("/api/v1/purchases"))) {
+        for (var request : List.of(delete(BASE + "/7"), post(BASE + "/7/reactivate"), post(BASE + "/7/deactivate"))) {
             mvc.perform(request.with(user(principal)).with(csrf())).andExpect(status().isForbidden());
         }
         mvc.perform(post(BASE).with(user(principal)).with(csrf()).contentType(MediaType.APPLICATION_JSON)

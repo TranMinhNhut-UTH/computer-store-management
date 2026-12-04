@@ -64,8 +64,12 @@ export function createPurchaseClient(fetchRequest = globalThis.fetch.bind(global
       if (to) params.set('to', to)
       const result = await request(`${base}?${params}`, options)
       validateListPage(result, page, size)
-      if (!Array.isArray(result.allowedActions) || !result.allowedActions.every(action => actions.includes(action))) throw new ApiError(502)
-      return { ...result, items: result.items.map(summary), allowedActions: actions.filter(action => result.allowedActions.includes(action)) }
+      if (!Array.isArray(result.allowedActions) || !result.allowedActions.every(action => typeof action === 'string')) throw new ApiError(502)
+      return {
+        ...result,
+        items: result.items.map(summary),
+        allowedActions: actions.filter(action => result.allowedActions.includes(action)),
+      }
     },
     async detail(id, options = {}) { return detail(await request(path(id), options)) },
     create(values) { return mutate(base, 'POST', values) },

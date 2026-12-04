@@ -108,6 +108,9 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
       if (dialog.action === 'create') {
         const created = await client.create({ supplierId: values.supplierId, notes: values.notes || null })
         setRecord(created); setDialog({ action: 'detail' }); setNotice('Đã tạo phiếu nhập nháp.')
+      } else if (dialog.action === 'edit') {
+        const updated = await client.update(record.id, { supplierId: values.supplierId, notes: values.notes || null })
+        setRecord(updated); setDialog({ action: 'detail' }); setNotice('Đã cập nhật thông tin phiếu nhập.')
       } else if (dialog.action === 'add-item') {
         const updated = await client.addItem(record.id, {
           productId: values.productId, quantity: values.quantity, unitCost: values.unitCost,
@@ -194,6 +197,7 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
             </>}
     </Card>
     {dialog && <CategoryDialog title={dialog.action === 'create' ? 'Tạo phiếu nhập nháp'
+      : dialog.action === 'edit' ? 'Sửa thông tin phiếu nhập'
       : dialog.action === 'add-item' ? 'Thêm dòng hàng'
         : dialog.action === 'cancel' ? 'Hủy phiếu nháp' : 'Chi tiết phiếu nhập'}
       titleId="purchase-dialog-title" fallbackFocusId="page-title" busy={saving}
@@ -212,6 +216,19 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
         </fieldset>
         <footer><Button variant="secondary" disabled={saving} onClick={close}>Hủy</Button>
           <Button type="submit" loading={saving} disabled={!values.supplierId}>Tạo phiếu nháp</Button></footer>
+      </form>}
+      {dialog.action === 'edit' && <form onSubmit={submit}>
+        <fieldset disabled={saving}>
+          <label className="csm-field">Nhà cung cấp<select required value={values.supplierId}
+            onChange={event => setValues({ ...values, supplierId: event.target.value })}>
+            <option value="">Chọn nhà cung cấp</option>{suppliers.map(item =>
+              <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}
+          </select></label>
+          <TextInput label="Ghi chú" maxLength={1000} value={values.notes}
+            onChange={event => setValues({ ...values, notes: event.target.value })} />
+        </fieldset>
+        <footer><Button variant="secondary" disabled={saving} onClick={() => setDialog({ action: 'detail' })}>Quay lại</Button>
+          <Button type="submit" loading={saving} disabled={!values.supplierId}>Lưu thông tin</Button></footer>
       </form>}
       {record && dialog.action === 'detail' && <>
         <dl><div><dt>Mã phiếu</dt><dd>{record.documentNo}</dd></div><div><dt>Nhà cung cấp</dt><dd>{record.supplierName}</dd></div>
@@ -233,6 +250,10 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
               </>}
             </div>)}
         </div>
+        {record.status === 'DRAFT' && actionAllowed('update') && <Button variant="secondary" onClick={() => {
+          setFailure(null); setValues({ ...emptyForm, supplierId: record.supplierId, notes: record.notes ?? '' })
+          setDialog({ action: 'edit' })
+        }}>Sửa thông tin phiếu</Button>}
         {record.status === 'DRAFT' && actionAllowed('update') && <Button variant="secondary" onClick={() => {
           setFailure(null); setValues({ ...emptyForm, supplierId: record.supplierId }); setDialog({ action: 'add-item' })
         }}>Thêm dòng hàng</Button>}
