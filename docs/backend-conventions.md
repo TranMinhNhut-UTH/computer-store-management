@@ -54,7 +54,7 @@ Role và Permission đã có trong schema; không suy ra permission catalog ho�
 
 **PROPOSED — DTO:** dùng record khi phù hợp; tên Create…Request, Update…Request, …Response, …SummaryResponse. Request nhận ID quan hệ, không nhận Entity. Không cho client tự đặt actor, technical audit fields, trạng thái chuyển tiếp hoặc tổng tiền server tính. Business event time do Service xác định; ngoại lệ nhập thời điểm thực tế chỉ khi use case được duyệt. Response chỉ gồm trường cần thiết; thành công trả DTO trực tiếp, không cần envelope cho mọi endpoint.
 
-**PROPOSED — số trong JSON:** ID, money và quantity đều là **decimal string** trong request/response, kể cả quantityDelta âm hợp lệ. Ví dụ ID "123", amount "1500000", quantity "2", quantityDelta "-2". Không dùng dấu phân cách hàng nghìn, dấu cộng, exponent hoặc phần thập phân; dạng chuẩn không có số 0 đầu thừa, số 0 là "0". Field tùy chọn dùng JSON null khi contract cho phép, không chuỗi "null". Tiền VND nguyên đồng; parser kiểm tra miền BigDecimal(19,0), Long và điều kiện từng field. Java vẫn dùng Long/BigDecimal theo Entity, không đổi schema; ID giới hạn trong miền Long mà ứng dụng hỗ trợ. Pagination metadata vẫn là JSON number với giới hạn rõ ràng. Frontend không ép ID/tiền/số lượng lớn qua Number gây mất chính xác.
+**APPROVED — P05 JSON numeric conventions (2026-11-30):** ID là decimal string; monetary values VND nguyên đồng là decimal string; quantity là string. Percentage/rate chưa có convention chung, quyết định theo use case. Pagination metadata và integer nhỏ là JSON number; boolean là JSON boolean; enum/status là string. Quyết định này chốt kiểu JSON, không tự đặt quy tắc format/validation riêng cho mọi field và không chốt semantics null/PATCH. Java tiếp tục dùng Long/BigDecimal theo Entity; không đổi schema. **Compatibility:** không đổi API đang phát hành chỉ để chuẩn hóa; áp dụng cho API mới và phần chưa bị ràng buộc compatibility, không chuyển đổi response đồng loạt. **Lý do:** giữ chính xác ID/tiền/lượng lớn qua JavaScript và tránh thay đổi đột ngột các client đang dùng.
 
 **PROPOSED — HTTP và lỗi:**
 
@@ -72,13 +72,17 @@ Role và Permission đã có trong schema; không suy ra permission catalog ho�
 
 Dùng ProblemDetail (application/problem+json) với type/title/status/detail/instance và extension code, fieldErrors, mã đối chiếu log khi có. Business error code ổn định, không phụ thuộc message hoặc tên Java exception. Ví dụ PROPOSED: DOCUMENT_ALREADY_CONFIRMED, INSUFFICIENT_STOCK, DUPLICATE_BUSINESS_KEY, CONCURRENT_MODIFICATION. Không đưa SQL, credentials, rejected password hoặc stack trace vào response. Không biến mọi DataIntegrityViolationException thành DUPLICATE_BUSINESS_KEY; chỉ ánh xạ khi xác định được nguyên nhân.
 
-**PROPOSED — pagination:** page bắt đầu 0; size mặc định 20, tối đa 100; tham số sai trả 400. Response riêng gồm items/page/size/totalElements/totalPages; không để PageImpl trở thành contract công khai. Allowlist sort fields; thêm id làm tie-breaker. Filter/sort mặc định theo use case. Không lấy List không giới hạn để phục vụ API danh sách lớn.
+**APPROVED — P05 pagination (2026-11-30):** page bắt đầu 0; size mặc định 20, tối đa 100. Response bắt buộc gồm `items`, `page`, `size`, `totalElements`, `totalPages`; cho phép thêm field riêng theo use case. Page/size không hợp lệ trả HTTP 400 theo error contract hiện có. Sort phải ổn định và có tie-breaker. Filter và semantics của query do từng use case quyết định. `totalElements` giữ kiểu `long` và xuất dưới dạng JSON number. Chưa có thiết kế xử lý giá trị vượt `Number.MAX_SAFE_INTEGER`.
 
-**Đã triển khai trong FND-007:** các API danh sách Category, Product, Supplier, Customer và Staff dùng chung kiểm tra `page >= 0`, `1 <= size <= 100` và offset trong miền `int` mà JPA hỗ trợ. Mỗi API giữ DTO, quyền đọc, sort chính và mã lỗi hiện có. Client kiểm tra `page` và `size` khớp request trước khi hiển thị. Response rỗng cho trang vượt trang cuối vẫn hợp lệ để UI có thể quay lại trang còn dữ liệu. Áp dụng cho năm API đang phát hành. P05/P10/P11 vẫn chờ chốt phạm vi chung.
+**PROPOSED — chi tiết implementation chưa được quyết định:** dùng DTO paging riêng thay vì expose `PageImpl`; nếu API cho phép client chọn sort thì giới hạn sort field theo allowlist. Các đề xuất này không nằm trong phần P05 pagination đã được nhóm phê duyệt.
 
-**Lý do:** tránh mất chính xác số trong JS/JSX, giữ API độc lập persistence và giảm tích hợp lỗi giữa module. **Phạm vi:** mọi REST API và frontend.
+**PROPOSED — format/validation chi tiết cho decimal string:** dạng chuẩn không có dấu phân cách hàng nghìn, dấu cộng, exponent hoặc số 0 đầu thừa; số 0 là "0"; quantity delta âm được biểu diễn bằng dấu trừ. JSON null chỉ dùng khi contract của field cho phép, không dùng chuỗi "null". Đây là hướng dẫn format/field validation chưa được phê duyệt chung; semantics omitted/null thuộc P11.
 
-**PENDING:** phê duyệt decimal-string contract, error schema/catalog và pagination limits; route/versioning, quy tắc PATCH phân biệt omitted/null, field DTO từng use case. Các mã lỗi trên chưa là catalog chính thức.
+**Đã triển khai trong FND-007:** các API danh sách Category, Product, Supplier, Customer và Staff dùng chung kiểm tra `page >= 0`, `1 <= size <= 100` và offset trong miền `int` mà JPA hỗ trợ. Mỗi API giữ DTO, quyền đọc, sort chính và mã lỗi hiện có. Client kiểm tra `page` và `size` khớp request trước khi hiển thị. Response rỗng cho trang vượt trang cuối vẫn hợp lệ để UI có thể quay lại trang còn dữ liệu. Áp dụng cho năm API đang phát hành. Các phần P05 về HTTP/error catalog, route/versioning và chi tiết DTO vẫn chờ chốt; P10/P11 vẫn pending.
+
+**Lý do:** các convention được phê duyệt nhằm tránh mất chính xác số trong JS/JSX, giữ API độc lập persistence và giảm tích hợp lỗi giữa module. **Phạm vi:** áp dụng theo quy tắc compatibility ở trên cho REST API và frontend.
+
+**PENDING:** error schema/catalog và mã lỗi nghiệp vụ; route/versioning; quy tắc PATCH phân biệt omitted/null; field DTO từng use case. Các mã lỗi ví dụ ở trên chưa là catalog chính thức. Pagination và JSON numeric conventions đã được nhóm phê duyệt; phần này không phê duyệt các quyết định P10/P11 hoặc HTTP/error catalog.
 
 **PROPOSED — chi tiết contract cần duyệt:** dùng một route prefix/version chung cho các API nghiệp vụ mới (ứng viên /api/v1); chưa đổi endpoint health hiện hữu. Ưu tiên update DTO rõ ràng; nếu dùng PATCH, omitted nghĩa là giữ giá trị, null chỉ có nghĩa xóa giá trị khi field được phép và contract quy định. Field DTO cụ thể do từng use case xác định. Chưa phê duyệt route prefix hoặc PATCH semantics chỉ bằng việc ghi chúng ở đây.
 
@@ -185,7 +189,7 @@ Inventory.version do Hibernate quản lý; Service không tự tăng. Cập nh�
 | P02 | Cookie deployment, origin/HTTPS, CORS và CSRF exchange cụ thể | Frontend authentication integration |
 | P03 | Permission catalog, role mapping, cập nhật quyền trong phiên | API authorization |
 | P04 | Admin bootstrap an toàn và người thực hiện | Sử dụng hệ thống có phân quyền |
-| P05 | Decimal-string DTO, HTTP/error codes và pagination contract | Chia việc Controller/DTO và frontend |
+| P05 | HTTP/error-code catalog và chi tiết DTO theo use case còn pending; pagination và JSON numeric conventions đã được phê duyệt | API error conventions và frontend |
 | P06 | Clock/audit policy, microsecond precision, kiểm chứng UTC runtime | Service ghi dữ liệu |
 | P07 | Ngày nghiệp vụ, timezone và ranh giới hạn trả 7 ngày lịch | Return/report date rules |
 | P08 | Transaction owner, contract inventory, lock order đầy đủ liên module | Chia việc các use case chứng từ/kho |
