@@ -54,8 +54,8 @@ class CategoryMigrationTest {
         }
     }
 
-    @ParameterizedTest @ValueSource(strings = {"ROLE_READ", "PERMISSION_READ", "CUSTOMER_DEACTIVATE", "ADJUSTMENT_REJECT",
-            "ADJUSTMENT_CANCEL", "SALE_COMPLETE", "PAYMENT_VOID", "REFUND_READ", "REFUND_CREATE", "PRODUCT_READ", "UNKNOWN", "category_read"})
+    @ParameterizedTest @ValueSource(strings = {"ROLE_READ", "PERMISSION_READ", "CUSTOMER_DEACTIVATE",
+            "SALE_COMPLETE", "PAYMENT_VOID", "REFUND_READ", "REFUND_CREATE", "PRODUCT_READ", "UNKNOWN", "category_read"})
     void outOfScopeUnknownAndProvisionalCatalogRowsFailSafely(String code) throws Exception {
         var db = new Jdbc(); db.permissions.add(permission(73, code, code, null));
         assertThrows(SQLException.class, db::a); assertEquals(0, db.writes);

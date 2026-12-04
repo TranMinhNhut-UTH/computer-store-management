@@ -36,7 +36,7 @@ class PermissionCatalogManifestTest {
     @Test void everyEligibleCodeCanBeValidatedIndividuallyWithoutBecomingAnApprovedSeed() {
         var eligible = Arrays.stream(PermissionCode.values())
                 .filter(code -> code.status() == PermissionCode.Status.ELIGIBLE_PROPOSED).toList();
-        assertEquals(51, eligible.size());
+        assertEquals(53, eligible.size());
         for (var code : eligible) {
             assertEquals(List.of(entry(code.code())),
                     PermissionCatalogManifest.validate(List.of(entry(code.code()))).entries());
@@ -61,8 +61,8 @@ class PermissionCatalogManifestTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ROLE_READ", "PERMISSION_READ", "CUSTOMER_DEACTIVATE", "ADJUSTMENT_REJECT",
-            "ADJUSTMENT_CANCEL", "SALE_COMPLETE", "PAYMENT_VOID", "REFUND_READ", "REFUND_CREATE"})
+    @ValueSource(strings = {"ROLE_READ", "PERMISSION_READ", "CUSTOMER_DEACTIVATE",
+            "SALE_COMPLETE", "PAYMENT_VOID", "REFUND_READ", "REFUND_CREATE"})
     void rejectsEveryProvisionalCodeEvenInsideAnOtherwiseEligibleManifest(String code) {
         invalid(List.of(entry("PRODUCT_READ"), entry(code)));
     }

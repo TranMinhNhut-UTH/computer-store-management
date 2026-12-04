@@ -26,7 +26,7 @@ class PermissionCodeTest {
             REPORT_REVENUE_READ REPORT_SALES_READ REPORT_INVENTORY_READ REPORT_LOW_STOCK_READ
             """.strip().split("\\s+"));
     private static final Set<String> HELD_CODES = Set.of(
-            "ROLE_READ", "PERMISSION_READ", "CUSTOMER_DEACTIVATE", "ADJUSTMENT_REJECT", "ADJUSTMENT_CANCEL",
+            "ROLE_READ", "PERMISSION_READ", "CUSTOMER_DEACTIVATE",
             "SALE_COMPLETE", "PAYMENT_VOID", "REFUND_READ", "REFUND_CREATE");
 
     @Test void containsExactlyTheSixtyContractCodesWithoutDuplicatesOrAdditions() {
@@ -36,12 +36,12 @@ class PermissionCodeTest {
         assertEquals(EXPECTED_CODES, Set.copyOf(codes));
     }
 
-    @Test void exactlyNineCodesAreProvisionalDenyAndFiftyOneAreOnlyEligibleProposed() {
+    @Test void exactlySevenCodesAreProvisionalDenyAndFiftyThreeAreEligible() {
         var held = Arrays.stream(PermissionCode.values())
                 .filter(code -> code.status() == PermissionCode.Status.PROVISIONAL_DENY)
                 .map(PermissionCode::code).collect(Collectors.toSet());
         assertEquals(HELD_CODES, held);
-        assertEquals(51, Arrays.stream(PermissionCode.values())
+        assertEquals(53, Arrays.stream(PermissionCode.values())
                 .filter(code -> code.status() == PermissionCode.Status.ELIGIBLE_PROPOSED).count());
         assertEquals(Set.of(PermissionCode.Status.ELIGIBLE_PROPOSED, PermissionCode.Status.PROVISIONAL_DENY),
                 Set.of(PermissionCode.Status.values()));

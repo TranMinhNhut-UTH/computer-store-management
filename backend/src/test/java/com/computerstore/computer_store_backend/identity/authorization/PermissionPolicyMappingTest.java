@@ -128,13 +128,20 @@ class PermissionPolicyMappingTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ROLE_READ", "PERMISSION_READ", "CUSTOMER_DEACTIVATE", "ADJUSTMENT_REJECT",
-            "ADJUSTMENT_CANCEL", "SALE_COMPLETE", "PAYMENT_VOID", "REFUND_READ", "REFUND_CREATE"})
+    @ValueSource(strings = {"ROLE_READ", "PERMISSION_READ", "CUSTOMER_DEACTIVATE",
+            "SALE_COMPLETE", "PAYMENT_VOID", "REFUND_READ", "REFUND_CREATE"})
     void eachMistakenProvisionalDatabaseMappingRemainsDenied(String code) {
         when(roles.getResultList()).thenReturn(List.of("ADMIN"));
         when(permissions.getResultList()).thenReturn(List.of(code));
         denied(() -> policy.requirePermission(code));
         verify(permissions).getResultList();
+    }
+
+    @Test
+    void mistakenRejectGrantDoesNotAllowAUserOutsideManagerRole() {
+        when(roles.getResultList()).thenReturn(List.of("WAREHOUSE_STAFF"));
+        when(permissions.getResultList()).thenReturn(List.of("ADJUSTMENT_REJECT"));
+        denied(() -> policy.requirePermissionForRole(PermissionCode.ADJUSTMENT_REJECT, EmployeeRole.MANAGER));
     }
 
     @Test void inactiveEmployeeReturns401BeforeAnyRoleOrPermissionQuery() {
