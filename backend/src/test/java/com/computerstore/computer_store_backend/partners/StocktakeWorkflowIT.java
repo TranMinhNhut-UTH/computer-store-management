@@ -50,12 +50,38 @@ class StocktakeWorkflowIT {
             StaffManagementIT.fixture(db, "stocktake.fixture", "WAREHOUSE_STAFF");
             StaffManagementIT.fixture(db, "manager.stocktake", "MANAGER");
             StaffManagementIT.fixture(db, "manager.stocktake2", "MANAGER");
+            StaffManagementIT.fixture(db, "sales.release", "SALES_STAFF");
+            var flyway = org.flywaydb.core.Flyway.configure().dataSource(db.getDataSource())
+                    .locations("classpath:operations/release/v1").baselineVersion("12").baselineOnMigrate(true)
+                    .createSchemas(false).load();
+            assertEquals(3, flyway.migrate().migrationsExecuted);
+            flyway.validate();
+            assertEquals(0, flyway.migrate().migrationsExecuted);
+            assertEquals(12L, db.queryForObject("SELECT COUNT(*) FROM permission WHERE name=code AND description IS NULL", Long.class));
+            assertEquals(15L, db.queryForObject("SELECT COUNT(*) FROM role_permission", Long.class));
+            assertEquals(java.util.Set.of(
+                    "MANAGER:PAYMENT_READ", "MANAGER:REPORT_REVENUE_READ", "MANAGER:REPORT_SALES_READ",
+                    "MANAGER:STOCKTAKE_READ", "MANAGER:ADJUSTMENT_READ", "MANAGER:ADJUSTMENT_APPROVE",
+                    "MANAGER:ADJUSTMENT_REJECT", "SALES_STAFF:PAYMENT_READ", "SALES_STAFF:PAYMENT_CREATE",
+                    "WAREHOUSE_STAFF:STOCKTAKE_READ", "WAREHOUSE_STAFF:STOCKTAKE_START",
+                    "WAREHOUSE_STAFF:STOCKTAKE_COUNT", "WAREHOUSE_STAFF:ADJUSTMENT_READ",
+                    "WAREHOUSE_STAFF:ADJUSTMENT_PROPOSE", "WAREHOUSE_STAFF:ADJUSTMENT_CANCEL"),
+                    java.util.Set.copyOf(db.queryForList("""
+                        SELECT CONCAT(r.code, ':', p.code) FROM role_permission rp
+                        JOIN app_role r ON r.id=rp.role_id JOIN permission p ON p.id=rp.permission_id
+                        """, String.class)));
+            assertEquals(0L, db.queryForObject("""
+                    SELECT COUNT(*) FROM role_permission rp JOIN app_role r ON r.id=rp.role_id
+                    JOIN permission p ON p.id=rp.permission_id
+                    WHERE r.code='ADMIN' OR p.code LIKE 'REFUND_%'
+                    """, Long.class));
             seed(db);
             var source = mysql.dataSource(ReportsOverviewIT.SCHEMA);
             try (var app = SpringApplication.run(ComputerStoreBackendApplication.class,
                     "--spring.datasource.url=" + source.getURL(), "--spring.datasource.username=root",
                     "--spring.datasource.password=", "--spring.flyway.enabled=false", "--spring.jpa.hibernate.ddl-auto=validate",
-                    "--csm.inventory-workflows.enabled=true", "--server.address=127.0.0.1", "--server.port=0",
+                    "--csm.inventory-workflows.enabled=true", "--csm.payment.enabled=true",
+                    "--csm.revenue-reports.enabled=true", "--server.address=127.0.0.1", "--server.port=0",
                     "--logging.level.root=WARN")) {
                 var stocktakes = app.getBean(StocktakeService.class);
                 var adjustments = app.getBean(InventoryAdjustmentService.class);
@@ -84,6 +110,18 @@ class StocktakeWorkflowIT {
                 warehouseHttp.login("stocktake.fixture");
                 var managerHttp = new StaffManagementIT.Session(port);
                 managerHttp.login("manager.stocktake");
+                var salesHttp = new StaffManagementIT.Session(port);
+                salesHttp.login("sales.release");
+                var salesCapabilities = StaffManagementIT.expect(200,
+                        salesHttp.read("/api/v1/auth/ui-capabilities")).get("permissions").toString();
+                assertTrue(salesCapabilities.contains("\"PAYMENT_READ\"") && salesCapabilities.contains("\"PAYMENT_CREATE\""));
+                var managerCapabilities = StaffManagementIT.expect(200,
+                        managerHttp.read("/api/v1/auth/ui-capabilities")).get("permissions").toString();
+                assertTrue(managerCapabilities.contains("\"PAYMENT_READ\"") && managerCapabilities.contains("\"ADJUSTMENT_REJECT\""));
+                assertFalse(managerCapabilities.contains("\"PAYMENT_CREATE\""));
+                String revenuePath = "/api/v1/reports/revenue?fromDate=2026-12-01&toDate=2026-12-04";
+                StaffManagementIT.expect(200, managerHttp.read(revenuePath));
+                assertEquals(403, salesHttp.read(revenuePath).statusCode());
                 var warehouseCapabilities = StaffManagementIT.expect(200,
                         warehouseHttp.read("/api/v1/auth/ui-capabilities")).get("permissions");
                 assertTrue(warehouseCapabilities.toString().contains("\"STOCKTAKE_START\""));
@@ -392,27 +430,93 @@ class StocktakeWorkflowIT {
                 assertEquals(0L, db.queryForObject("SELECT COUNT(*) FROM stocktake_item i JOIN stocktake s ON s.id=i.stocktake_id WHERE s.stocktake_no='ST-ROLLBACK'", Long.class));
                 assertEquals(0, stocktakeRepository.findAll().stream()
                         .filter(document -> document.getStocktakeNo().equals("ST-ROLLBACK")).count());
+
+                var original = asActor(actor, () -> stocktakes.start("ST-REJECT", List.of(6L, 7L), null));
+                asActor(actor, () -> stocktakes.count(original.getId(), 6L, 3L));
+                asActor(actor, () -> stocktakes.count(original.getId(), 7L, 4L));
+                var old = asActor(actor, () -> adjustments.proposeFromStocktake(original.getId(),
+                        new com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentProposalRequest(
+                                "ADJ-CANCEL", "cancel this proposal")));
+                String oldPath = adjustmentPath + "/" + old.getId();
+                assertEquals(403, managerHttp.write("POST", oldPath + "/cancel", java.util.Map.of("reason", "No")).statusCode());
+                StaffManagementIT.expect(200, warehouseHttp.write("POST", oldPath + "/cancel", java.util.Map.of("reason", "Replace")));
+                assertEquals("PENDING_APPROVAL", db.queryForObject("SELECT status FROM stocktake WHERE id=?", String.class, original.getId()));
+                var replacement = asActor(actor, () -> adjustments.proposeFromStocktake(original.getId(),
+                        new com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentProposalRequest(
+                                "ADJ-REPLACE", "replacement")));
+                String rejectPath = adjustmentPath + "/" + replacement.getId() + "/reject";
+                var request = java.util.Map.of("reason", "Miscount", "recountStocktakeNo", "ST-RECOUNT");
+                assertEquals(400, managerHttp.write("POST", rejectPath, java.util.Map.of("reason", " ")).statusCode());
+                assertEquals(403, warehouseHttp.write("POST", rejectPath, request).statusCode());
+                assertEquals(403, managerHttp.send("POST", rejectPath, request, null).statusCode());
+                assertEquals(409, managerHttp.write("POST",
+                        adjustmentPath + "/" + httpProposal.get("id").asString() + "/reject", request).statusCode());
+
+                db.execute("""
+                        CREATE TRIGGER reject_audit_failure BEFORE INSERT ON inventory_adjustment_rejection
+                        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='controlled audit failure'
+                        """);
+                try {
+                    assertThrows(DataAccessException.class, () -> asActor(manager, () -> adjustments.reject(
+                            replacement.getId(), new com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentRejectionRequest(
+                                    "Miscount", "ST-RECOUNT"))));
+                } finally {
+                    db.execute("DROP TRIGGER reject_audit_failure");
+                }
+                assertEquals(0L, db.queryForObject("SELECT COUNT(*) FROM stocktake WHERE stocktake_no='ST-RECOUNT'", Long.class));
+                assertEquals("PENDING_APPROVAL", db.queryForObject("SELECT status FROM stocktake WHERE id=?", String.class, original.getId()));
+                assertEquals("PENDING", db.queryForObject("SELECT status FROM inventory_adjustment WHERE id=?", String.class, replacement.getId()));
+
+                var rejected = StaffManagementIT.expect(200, managerHttp.write("POST", rejectPath, request));
+                assertEquals("REJECTED", rejected.get("status").asString());
+                assertEquals("Miscount", rejected.get("rejectionReason").asString());
+                assertEquals("manager.stocktake", rejected.get("rejectedBy").asString());
+                assertNotNull(java.time.Instant.parse(rejected.get("rejectedAt").asString()));
+                String recountId = rejected.get("recountStocktakeId").asString();
+                assertEquals("CANCELLED", db.queryForObject("SELECT status FROM stocktake WHERE id=?", String.class, original.getId()));
+                assertEquals(List.of(6L), db.queryForList("SELECT product_id FROM stocktake_item WHERE stocktake_id=?", Long.class, recountId));
+                assertEquals(2L, db.queryForObject("SELECT system_quantity FROM stocktake_item WHERE stocktake_id=?", Long.class, recountId));
+                assertEquals(2L, db.queryForObject("SELECT quantity_on_hand FROM inventory WHERE product_id=6", Long.class));
+                assertEquals(0L, db.queryForObject("SELECT COUNT(*) FROM inventory_transaction WHERE product_id=6", Long.class));
+                assertEquals(409, managerHttp.write("POST", rejectPath, request).statusCode());
+                assertEquals(409, managerHttp.write("POST", adjustmentPath + "/" + replacement.getId() + "/approve", null).statusCode());
+                assertEquals(409, warehouseHttp.write("POST", stocktakePath,
+                        java.util.Map.of("stocktakeNo", "ST-DUPLICATE", "productIds", List.of("6"))).statusCode());
+                var recounted = StaffManagementIT.expect(200, warehouseHttp.write("POST",
+                        stocktakePath + "/" + recountId + "/items/6/count", java.util.Map.of("countedQuantity", "2")));
+                assertEquals("COMPLETED", recounted.get("status").asString());
+
+                var race6 = pendingAdjustment(actor, stocktakes, adjustments, "TRANSFER", 6L, 3L);
+                var transfer = race(List.of(
+                        () -> asActor(manager, () -> adjustments.reject(race6, rejection("ST-TRANSFER-A"))).getStatus().name(),
+                        () -> asActor(manager2, () -> adjustments.reject(race6, rejection("ST-TRANSFER-B"))).getStatus().name(),
+                        () -> asActor(actor, () -> transactions.execute(status -> {
+                            operations.applyPurchaseIn(purchaseItems.findById(5L).orElseThrow(), currentActor,
+                                    java.time.LocalDateTime.now());
+                            return "RECORDED";
+                        }))));
+                assertEquals(1L, transfer.stream().filter("REJECTED"::equals).count());
+                assertEquals(2L, transfer.stream().filter("BUSINESS_CONFLICT"::equals).count());
+                assertEquals(1L, db.queryForObject("SELECT COUNT(*) FROM inventory_adjustment_rejection WHERE adjustment_id=?",
+                        Long.class, race6));
+                assertEquals(0L, db.queryForObject("SELECT COUNT(*) FROM inventory_transaction WHERE product_id=6", Long.class));
+
+                var race7 = pendingAdjustment(actor, stocktakes, adjustments, "DECISION", 7L, 5L);
+                var decisions = race(List.of(
+                        () -> asActor(manager, () -> adjustments.approve(race7)).getStatus().name(),
+                        () -> asActor(manager2, () -> adjustments.reject(race7, rejection("ST-DECISION-RECOUNT"))).getStatus().name()));
+                assertEquals(1L, decisions.stream().filter("BUSINESS_CONFLICT"::equals).count());
+                boolean approved = decisions.contains("APPROVED");
+                assertTrue(approved || decisions.contains("REJECTED"));
+                assertEquals(approved ? 5L : 4L, db.queryForObject("SELECT quantity_on_hand FROM inventory WHERE product_id=7", Long.class));
+                assertEquals(approved ? 1L : 0L, db.queryForObject("SELECT COUNT(*) FROM inventory_transaction WHERE product_id=7", Long.class));
+                assertEquals(approved ? 0L : 1L, db.queryForObject(
+                        "SELECT COUNT(*) FROM inventory_adjustment_rejection WHERE adjustment_id=?", Long.class, race7));
             }
         }
     }
 
     private static void seed(JdbcTemplate db) {
-        db.update("""
-                INSERT INTO permission (code,name,created_at,updated_at) VALUES
-                ('STOCKTAKE_READ','STOCKTAKE_READ',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
-                ('STOCKTAKE_START','STOCKTAKE_START',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
-                ('STOCKTAKE_COUNT','STOCKTAKE_COUNT',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
-                ('ADJUSTMENT_READ','ADJUSTMENT_READ',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
-                ('ADJUSTMENT_PROPOSE','ADJUSTMENT_PROPOSE',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
-                ('ADJUSTMENT_APPROVE','ADJUSTMENT_APPROVE',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
-                """);
-        db.update("""
-                INSERT INTO role_permission (role_id,permission_id,created_at)
-                SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r JOIN permission p
-                WHERE (r.code='WAREHOUSE_STAFF' AND p.code IN
-                    ('STOCKTAKE_READ','STOCKTAKE_START','STOCKTAKE_COUNT','ADJUSTMENT_READ','ADJUSTMENT_PROPOSE'))
-                   OR (r.code='MANAGER' AND p.code IN ('STOCKTAKE_READ','ADJUSTMENT_READ','ADJUSTMENT_APPROVE'))
-                """);
         db.update("INSERT INTO category (id,code,name,is_active,created_at,updated_at) VALUES "
                 + "(1,'STOCKTAKE','Stocktake fixture',TRUE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
         db.update("""
@@ -450,7 +554,8 @@ class StocktakeWorkflowIT {
                 VALUES (1,1,1,'Product 1','ST-1',3,10,30,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
                        (2,2,1,'Product 1','ST-1',2,10,20,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
                        (3,3,8,'Product 8','ST-8',3,10,30,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
-                       (4,4,9,'Product 9','ST-9',1,10,10,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+                       (4,4,9,'Product 9','ST-9',1,10,10,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)),
+                       (5,1,6,'Product 6','ST-6',1,10,10,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
                 """);
         db.update("""
                 INSERT INTO stocktake (id,stocktake_no,status,performed_by,started_at,completed_at,created_at,updated_at)
@@ -462,6 +567,47 @@ class StocktakeWorkflowIT {
                   (stocktake_id,product_id,system_quantity,snapshot_at,counted_quantity,counted_at,created_at,updated_at)
                 VALUES (90,8,3,UTC_TIMESTAMP(6),2,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
                 """);
+    }
+
+    private static long pendingAdjustment(Authentication actor, StocktakeService stocktakes,
+            InventoryAdjustmentService adjustments, String suffix, long product, long counted) throws Exception {
+        var source = asActor(actor, () -> stocktakes.start("ST-" + suffix, List.of(product), null));
+        asActor(actor, () -> stocktakes.count(source.getId(), product, counted));
+        return asActor(actor, () -> adjustments.proposeFromStocktake(source.getId(),
+                new com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentProposalRequest(
+                        "ADJ-" + suffix, "Controlled race"))).getId();
+    }
+
+    private static com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentRejectionRequest
+            rejection(String recountNo) {
+        return new com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentRejectionRequest(
+                "Controlled recount", recountNo);
+    }
+
+    private static List<String> race(List<Callable<String>> actions) throws Exception {
+        var ready = new CountDownLatch(actions.size());
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(actions.size())) {
+            var futures = actions.stream().map(action -> executor.submit(() -> {
+                ready.countDown();
+                assertTrue(start.await(10, TimeUnit.SECONDS));
+                try {
+                    return action.call();
+                } catch (BusinessException failure) {
+                    return failure.code().name();
+                }
+            })).toList();
+            try {
+                assertTrue(ready.await(10, TimeUnit.SECONDS));
+                start.countDown();
+                var outcomes = new java.util.ArrayList<String>();
+                for (var future : futures) outcomes.add(future.get(20, TimeUnit.SECONDS));
+                return outcomes;
+            } finally {
+                start.countDown();
+                executor.shutdownNow();
+            }
+        }
     }
 
     private static Authentication authenticate(AuthenticationManager manager) {

@@ -37,6 +37,14 @@ export function createAdjustmentClient(fetchRequest = globalThis.fetch.bind(glob
       if (!id(selectedId)) throw new ApiError(400)
       return write(`${base}/${selectedId}/approve`)
     },
+    reject(selectedId, values) {
+      if (!id(selectedId)) throw new ApiError(400)
+      return write(`${base}/${selectedId}/reject`, values)
+    },
+    cancel(selectedId, values) {
+      if (!id(selectedId)) throw new ApiError(400)
+      return write(`${base}/${selectedId}/cancel`, values)
+    },
   }
 }
 

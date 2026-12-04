@@ -56,10 +56,26 @@ test('approval action is hidden for the proposal author but available to a disti
   assert.deepEqual(calls.at(-1), ['approve', '80'])
 })
 
-test('reject and cancel controls are never presented by the V1 UI', async () => {
+test('reject and cancel are hidden without their specific grants', async () => {
   await render(['ADJUSTMENT_READ', 'ADJUSTMENT_APPROVE'])
   await click([...container.querySelectorAll('button')].find(button => button.textContent.includes('Chi tiết')))
   assert.equal([...container.querySelectorAll('button')].some(button => /Từ chối|Hủy/.test(button.textContent)), false)
+})
+
+test('only a different actor sees Reject and only the proposer sees Cancel', async () => {
+  const permissions = ['ADJUSTMENT_READ', 'ADJUSTMENT_REJECT', 'ADJUSTMENT_CANCEL']
+  const button = label => [...container.querySelectorAll('button')].find(node => node.textContent === label)
+  await render(permissions, '10')
+  await click(button('Chi tiết'))
+  assert.equal(button('Từ chối'), undefined)
+  assert.ok(button('Hủy đề xuất'))
+  await click(button('Quay lại danh sách'))
+  await render(permissions, '20')
+  await click(button('Chi tiết'))
+  assert.equal(button('Hủy đề xuất'), undefined)
+  await click(button('Từ chối'))
+  assert.match(container.textContent, /Số phiếu kiểm kê lại/)
+  assert.ok(button('Xác nhận từ chối'))
 })
 
 test('the proposal picker can reach pending stocktakes on later pages', async () => {

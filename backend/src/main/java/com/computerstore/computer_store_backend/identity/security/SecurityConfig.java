@@ -100,7 +100,8 @@ public class SecurityConfig {
                                 .requestMatchers(HttpMethod.POST, "/api/v1/stocktakes",
                                         "/api/v1/stocktakes/{id}/items/{productId}/count",
                                         "/api/v1/adjustments/from-stocktakes/{stocktakeId}",
-                                        "/api/v1/adjustments/{id}/approve").authenticated();
+                                        "/api/v1/adjustments/{id}/approve", "/api/v1/adjustments/{id}/reject",
+                                        "/api/v1/adjustments/{id}/cancel").authenticated();
                     }
                     if (customerReleased) {
                         authorize.requestMatchers(HttpMethod.GET, "/api/v1/customers", "/api/v1/customers/{id}").authenticated()

@@ -20,7 +20,7 @@ public class UiCapabilitiesController {
             PURCHASE_UPDATE, PURCHASE_CONFIRM, PURCHASE_CANCEL);
     private static final List<PermissionCode> INVENTORY_WORKFLOW_CODES = List.of(
             STOCKTAKE_READ, STOCKTAKE_START, STOCKTAKE_COUNT,
-            ADJUSTMENT_READ, ADJUSTMENT_PROPOSE, ADJUSTMENT_APPROVE);
+            ADJUSTMENT_READ, ADJUSTMENT_PROPOSE, ADJUSTMENT_APPROVE, ADJUSTMENT_REJECT, ADJUSTMENT_CANCEL);
     private final RoleResolutionService roles;
     private final boolean staffManagement;
     @Value("${csm.payment.enabled:false}")
@@ -48,6 +48,8 @@ public class UiCapabilitiesController {
         }
         return new UiCapabilities(codes
                 .filter(code -> code.status() == PermissionCode.Status.ELIGIBLE_PROPOSED)
+                .filter(code -> code != ADJUSTMENT_REJECT || access.roles().contains(EmployeeRole.MANAGER))
+                .filter(code -> code != ADJUSTMENT_CANCEL || access.roles().contains(EmployeeRole.WAREHOUSE_STAFF))
                 .map(PermissionCode::code)
                 .filter(access.permissionCodes()::contains)
                 .toList());

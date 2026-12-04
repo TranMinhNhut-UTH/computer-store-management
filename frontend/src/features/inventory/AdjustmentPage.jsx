@@ -20,6 +20,11 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
   const canRead = permissions.includes('ADJUSTMENT_READ')
   const canPropose = permissions.includes('ADJUSTMENT_PROPOSE')
   const canApprove = permissions.includes('ADJUSTMENT_APPROVE')
+  const canReject = permissions.includes('ADJUSTMENT_REJECT')
+  const canCancel = permissions.includes('ADJUSTMENT_CANCEL')
+  const [decision, setDecision] = useState(null)
+  const [decisionReason, setDecisionReason] = useState('')
+  const [recountNo, setRecountNo] = useState('')
   const [page, setPage] = useState(0)
   const [reload, setReload] = useState(0)
   const [list, setList] = useState(null)
@@ -45,6 +50,7 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
   }, [canRead, client, page, reload])
 
   async function open(id) {
+    setDecision(null)
     setFailure(null); setSelected(null)
     try { setSelected(await client.detail(id)) } catch (error) { setFailure(error) }
   }
@@ -88,6 +94,31 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
     } catch (error) { setFailure(error) } finally { setSaving(false) }
   }
 
+  function beginDecision(action) {
+    setDecisionReason('')
+    setRecountNo('')
+    setDecision(action)
+  }
+
+  async function submitDecision(event) {
+    event.preventDefault()
+    if (!selected || saving || !decisionReason.trim()) return
+    const values = { reason: decisionReason.trim() }
+    if (decision === 'reject' && selected.stocktakeId) values.recountStocktakeNo = recountNo.trim()
+    setSaving(true)
+    setFailure(null)
+    try {
+      setSelected(await client[decision](selected.id, values))
+      setDecision(null)
+      setNotice(decision === 'reject' ? 'Đã từ chối phiếu điều chỉnh.' : 'Đã hủy phiếu điều chỉnh.')
+      setReload(value => value + 1)
+    } catch (error) {
+      setFailure(error)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   if (!canRead) return <section className="inventory-page"><PageHeader title="Điều chỉnh tồn kho" /><Card><ListError status={403} message={errorText({ status: 403 })} /></Card></section>
   const result = ready ? list.data : null
   const candidates = stocktakes?.data?.items.filter(item => item.status === 'PENDING_APPROVAL')
@@ -128,16 +159,34 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
           <Button variant="secondary" onClick={() => setCreating(false)}>Đóng</Button></footer>
       </form>}
       {selected && <div className="purchase-lines">
-        <div className="purchase-actions"><Button variant="secondary" onClick={() => setSelected(null)}>Quay lại danh sách</Button>
+        <div className="purchase-actions"><Button variant="secondary" disabled={saving} onClick={() => setSelected(null)}>Quay lại danh sách</Button>
           <h2>{selected.adjustmentNo} · {labels[selected.status]}</h2></div>
         <p>Lý do: {selected.reason}</p><p>Người đề xuất: {selected.proposedBy}</p>
         <p>Phiếu kiểm kê: {selected.stocktakeNo ?? '—'}</p>
+        {selected.rejectionReason && <p>Lý do từ chối: {selected.rejectionReason}</p>}
+        {selected.recountStocktakeNo && <p>Phiếu kiểm kê lại: {selected.recountStocktakeNo}</p>}
+        {selected.cancellationReason && <p>Lý do hủy: {selected.cancellationReason}</p>}
         <div className="inventory-table-region" role="region" aria-label="Dòng điều chỉnh" tabIndex={0}>
           <table className="inventory-table"><thead><tr><th>SKU / sản phẩm</th><th>Delta</th></tr></thead>
             <tbody>{selected.items.map(item => <tr key={item.id}><th scope="row">{item.sku}<span className="inventory-secondary">{item.productName}</span></th><td>{item.quantityDelta}</td></tr>)}</tbody></table>
         </div>
-        {canApprove && selected.status === 'PENDING' && selected.proposedById !== currentUserId
+        {!decision && canApprove && selected.status === 'PENDING' && selected.proposedById !== currentUserId
           && <Button loading={saving} onClick={approve}>Duyệt và ghi nhận tồn kho</Button>}
+        {!decision && canReject && selected.status === 'PENDING' && selected.proposedById !== currentUserId
+          && <Button variant="secondary" disabled={saving} onClick={() => beginDecision('reject')}>Từ chối</Button>}
+        {!decision && canCancel && selected.status === 'PENDING' && selected.proposedById === currentUserId
+          && <Button variant="secondary" disabled={saving} onClick={() => beginDecision('cancel')}>Hủy đề xuất</Button>}
+        {decision && <form className="purchase-line" onSubmit={submitDecision}>
+          <label>Lý do <input required maxLength={500} value={decisionReason}
+            onChange={event => setDecisionReason(event.target.value)} /></label>
+          {decision === 'reject' && selected.stocktakeId && <label>Số phiếu kiểm kê lại
+            <input required maxLength={40} value={recountNo} onChange={event => setRecountNo(event.target.value)} />
+          </label>}
+          <footer>
+            <Button type="submit" loading={saving}>{decision === 'reject' ? 'Xác nhận từ chối' : 'Xác nhận hủy'}</Button>
+            <Button variant="secondary" disabled={saving} onClick={() => setDecision(null)}>Quay lại</Button>
+          </footer>
+        </form>}
       </div>}
     </Card>
   </section>

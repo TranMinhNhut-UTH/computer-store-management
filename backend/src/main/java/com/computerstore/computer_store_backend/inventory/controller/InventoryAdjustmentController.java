@@ -1,6 +1,8 @@
 package com.computerstore.computer_store_backend.inventory.controller;
 
 import com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentProposalRequest;
+import com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentRejectionRequest;
+import com.computerstore.computer_store_backend.inventory.dto.request.AdjustmentCancellationRequest;
 import com.computerstore.computer_store_backend.inventory.dto.response.AdjustmentPageResponse;
 import com.computerstore.computer_store_backend.inventory.dto.response.AdjustmentResponse;
 import com.computerstore.computer_store_backend.inventory.service.InventoryAdjustmentService;
@@ -49,6 +51,22 @@ public class InventoryAdjustmentController {
         if (value == null || !value.matches("[1-9][0-9]{0,18}")) throw invalidId();
         try { return Long.parseLong(value); }
         catch (NumberFormatException ignored) { throw invalidId(); }
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @PostMapping("/{id}/reject")
+    public AdjustmentResponse reject(@PathVariable String id, @Valid @RequestBody AdjustmentRejectionRequest request) {
+        long parsed = parseId(id);
+        adjustments.reject(parsed, request);
+        return adjustments.detail(parsed);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @PostMapping("/{id}/cancel")
+    public AdjustmentResponse cancel(@PathVariable String id, @Valid @RequestBody AdjustmentCancellationRequest request) {
+        long parsed = parseId(id);
+        adjustments.cancel(parsed, request.reason());
+        return adjustments.detail(parsed);
     }
 
     private static BusinessException invalidId() {
