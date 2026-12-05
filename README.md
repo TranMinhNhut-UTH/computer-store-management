@@ -33,6 +33,8 @@ Nền tảng kho đã có mô hình số dư, sổ biến động và các thao 
 
 Backend kiểm tra quyền cụ thể cho từng thao tác. Giao diện chỉ hiển thị các thao tác phù hợp với quyền do server cung cấp. Vai trò ADMIN không mặc nhiên có quyền nghiệp vụ. Xem [ma trận quyền](docs/authorization-permission-matrix.md).
 
+Policy Sales/Return đã duyệt 05/12/2026: Manager xử lý chéo chứng từ, thu tiền và xác nhận Return (kể cả phiếu tự lập); Sales chỉ thao tác đơn/phiếu mình lập, không xác nhận Return. [Grants V16/V17 và tích hợp TV2](docs/sales-return-authorization.md) vẫn cần rollout/acceptance trên môi trường đích; đây không phải tuyên bố workflow đã chạy đầy đủ.
+
 ## Chạy trên máy phát triển
 
 Chuẩn bị JDK 21, Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm và MySQL 8.0 chạy cục bộ trên cổng 3306. Backend dùng Maven Wrapper có sẵn. Cần schema phát triển `computer_store_dev` đã được chuẩn bị đúng phiên bản và một tài khoản nhân viên CSM hiện có để đăng nhập.

@@ -1,5 +1,11 @@
 # CSM — Release Tracker
 
+## Sales/Return policy — APPROVED 05/12/2026
+
+[Decision và exact TV2 handoff](sales-return-authorization.md): MANAGER có 9 quyền đã duyệt, scope chéo chứng từ; SALES_STAFF có 8 quyền (không RETURN_CONFIRM), own-order + own-return. ADMIN/WAREHOUSE không có grants tập này. Manager được confirm Return tự lập và ghi audit. Complete không bắt buộc fully-paid; Return vẫn fully-paid/P07. Refund dương cần transition AND REFUND_CREATE; zero chỉ bỏ gate refund. Quyết định này supersede giả định D10/D12 và D05/D06/D09 cũ trong phạm vi trên; các đoạn lịch sử dưới đây không còn là policy hiện hành khi mâu thuẫn decision này.
+
+TV1 đã chuẩn bị Payment/Refund, scope helper và V16/V17; giữ startup/feature gates chưa nghiệm thu disabled. V1–V15 không đổi. Remote TV2 `657fcbe` chưa dùng scope mới, Return workflow còn thiếu; chưa DONE Sales/Returns hay DEP-006. Cần TV2 integration, controlled rollout và acceptance môi trường đích. Không chạy database development trong task này. V16/V17 không trùng remote tại thời điểm khảo sát; phải kiểm tra lại trước rollout.
+
 ## 1. Release Goal
 
 Hoàn thành các luồng nghiệp vụ V1, chạy bản tích hợp để demo và chuẩn bị hồ sơ nộp. Giữ [implementation tracker](implementation-tracker.md) làm nguồn lịch sử và bằng chứng. P0/P1/P2 dưới đây là ưu tiên release. Mọi đề xuất thu hẹp scope V1 cần nhóm xác nhận.
@@ -119,8 +125,8 @@ Source các nhóm trên có ở cả hai ref, ngoại trừ delta remote và tes
 
 | Feature | Gate hiện tại | Grant cần có | Điều kiện nghiệp vụ | Xác minh còn lại |
 |---|---|---|---|---|
-| Payment | `csm.payment.enabled=false` | `PAYMENT_READ` cho lịch sử, `PAYMENT_CREATE` cho ghi thu | Chỉ thu trên CONFIRMED/COMPLETED khi còn phải thu. Guard hiện yêu cầu chính người lập đơn, theo giả định D10/D12. | Chốt phạm vi chứng từ và projection, xác minh grant thật, CSRF và retry khi gắn panel vào Sales detail. |
-| Refund | Chỉ có service nội bộ, `REFUND_CREATE` provisional DENY | `REFUND_CREATE` và quyền chuyển trạng thái tương ứng | Cancel CONFIRMED trước bàn giao hoàn phần tiền thực thu còn phải hoàn. Return trên COMPLETED đã thu đủ, mọi dòng và allocation cùng đơn; giới hạn 7 ngày lịch chờ P07. Refund, đổi trạng thái và đảo kho/restock cùng transaction do TV2 mở. | Chốt actor/scope D10/D12 và P07. Kiểm tra grant thật, rollback, chống ghi lặp và thứ tự khóa với caller thật. |
+| Payment | `csm.payment.enabled=false` | `PAYMENT_READ` cho lịch sử, `PAYMENT_CREATE` cho ghi thu | APPROVED 05/12: Sales own-order, Manager cross-order; CONFIRMED/COMPLETED còn phải thu; giữ projection. | V16/V17 controlled rollout, grant thật, CSRF/retry và Sales caller acceptance. |
+| Refund | Service nội bộ; chưa có API độc lập | Transition permission; thêm `REFUND_CREATE` khi tiền dương | APPROVED 05/12: Manager cross-document; Sales own-order/own-return nhưng không confirm Return. Zero bỏ riêng refund gate; cùng transaction state/kho/refund. | V16/V17 rollout và TV2 caller/state/P07/inventory acceptance. |
 | Revenue Reports | `csm.revenue-reports.enabled=false` | MANAGER với cả `REPORT_REVENUE_READ` và `REPORT_SALES_READ` | Gross từ đơn COMPLETED, trừ giá trị hàng trả CONFIRMED đúng một lần. Cash refund chỉ dùng đối soát dòng tiền. Kỳ Việt Nam theo P07 hiện là giả định. | Chốt P07, đọc lại grant thực tế và đối soát `completed_at`, `confirmed_at`, `paid_at`, `refunded_at` UTC từ writer thật. |
 | Stocktake / Adjustment | `csm.inventory-workflows.enabled=false` mặc định. Chỉ test tách biệt được bật trong đợt này. | Tám mã Stocktake/Adjustment trong V14/V15. | Approval ghi trạng thái, tồn, ledger nguyên tử. Reject và Cancel không đổi tồn. | Rollout có kiểm soát rồi kiểm tra role, CSRF, luồng kiểm kê lại và writer liên quan trước khi bật runtime. |
 
@@ -130,7 +136,7 @@ Source các nhóm trên có ở cả hai ref, ngoại trừ delta remote và tes
 
 | Quyết định | Contract đang dùng |
 |---|---|
-| D10/D12 | Payment chỉ trên đơn tự lập. SALES_STAFF đọc/ghi, MANAGER chỉ đọc. Giữ projection Payment hiện có. ADMIN và WAREHOUSE_STAFF không có grant Payment. |
+| D10/D12 | SUPERSEDED 05/12/2026 trong Sales/Payment/Return/Refund: [policy hiện hành](sales-return-authorization.md). Manager cross-document, Sales own-order/own-return; giữ projection và các module khác. |
 | P07 Reports | Lịch Asia/Ho_Chi_Minh, lưu UTC. Hai ngày chọn đều được tính bằng khoảng UTC `[start,end)`. Sale dùng `completed_at`, Return dùng `confirmed_at`, dòng tiền dùng `paid_at`/`refunded_at`. |
 | P07 Return | Ngày hoàn tất theo lịch Việt Nam là ngày 1. Cutoff là 00:00 ngày thứ 8, không inclusive. TV2 áp dụng cutoff trong transaction của Return. |
 | D11 Reject | Manager khác proposer được từ chối PENDING và phải ghi lý do. Với phiếu có kiểm kê, hủy phiếu cũ và tạo phiếu kiểm kê lại cho đúng các SKU còn variance. Snapshot mới và chuyển restriction nằm trong cùng transaction dưới khóa balance. Giữ audit riêng và liên kết phiếu mới, không đổi tồn hay ledger. |
@@ -154,7 +160,9 @@ V13 tạo bảng audit Reject. V14 đăng ký 12 mã và V15 cấp 15 cặp theo
 
 [Runbook demo Windows](demo-runbook.md) có startup/shutdown, cấu hình loopback, seed role và handoff TV2. Profile riêng bật Stocktake/Adjustment và Revenue sau khi Flyway xác minh V1, V12, V13–V15 và grant thực tế. V2–V11 không có trong history demo vì guard/tiền điều kiện lịch sử yêu cầu quy trình trên đích đã phê duyệt. Không giả lập V1–V15. HTTP smoke trên profile mới xác minh picker, kiểm đếm khớp, approve, reject/recount, cancel/reproposal, CSRF và Revenue permissions. Stop giải phóng hai cổng; restart giữ bốn balance, hai movement và một audit Reject. Bộ migration mục tiêu 45/45 PASS. Default triển khai giữ nguyên. Việc tiếp theo của TV1 là nghiệm thu đầy đủ history khi có đích hợp lệ, chụp bằng chứng demo và hỗ trợ đối soát DEP-008 sau khi có writer thật.
 
-### D10/D12 và P07 cần nhóm xác nhận
+### Lịch sử đề xuất D10/D12 (đã supersede); P07 theo contract hiện hành
+
+Các đề xuất own-only Manager và REFUND_CREATE provisional trong mục lịch sử này đã được thay bởi [decision 05/12/2026](sales-return-authorization.md); không dùng làm release gate mới. TV2 integration và nghiệm thu môi trường đích vẫn chưa hoàn tất.
 
 Ma trận đề xuất tối thiểu dưới đây dựa trên [D10/D12 và các mục Sales/Reports](authorization-permission-matrix.md#d10--trạng-thái-chứng-từ-và-ownership), FR-PAY-01–06 và FR-RPT-01/02/05. Các ô là phạm vi đề xuất, chưa phải quyền đã phát hành. Mặc định từ chối truy cập ngoài phạm vi đã xác định.
 

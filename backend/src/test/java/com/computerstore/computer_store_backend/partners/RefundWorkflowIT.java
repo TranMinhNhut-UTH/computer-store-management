@@ -52,6 +52,8 @@ class RefundWorkflowIT {
                 var transactionalDb = app.getBean(JdbcTemplate.class);
                 long actorId = db.queryForObject("select id from app_user where username='refund.fixture'", Long.class);
                 var policy = app.getBean(PermissionPolicy.class);
+                when(policy.requirePermission("SALE_CANCEL")).thenReturn(new CurrentActor(actorId, "refund.fixture"));
+                when(policy.requirePermission("RETURN_CONFIRM")).thenReturn(new CurrentActor(actorId, "refund.fixture"));
                 when(policy.requirePermission("REFUND_CREATE")).thenReturn(new CurrentActor(actorId, "refund.fixture"));
                 when(policy.requirePermission("PAYMENT_CREATE")).thenReturn(new CurrentActor(actorId, "refund.fixture"));
                 when(policy.requirePermission("PAYMENT_READ")).thenReturn(new CurrentActor(actorId, "refund.fixture"));
@@ -209,7 +211,7 @@ class RefundWorkflowIT {
     static class FixturePolicy {
         @Bean @Primary
         PermissionPolicy fixturePermissionPolicy() {
-            // Exercise persistence without activating the provisional REFUND_CREATE runtime grant.
+            // Persistence-only fixture. SalesPolicyIT exercises the real migrated authorization chain.
             return mock(PermissionPolicy.class);
         }
     }

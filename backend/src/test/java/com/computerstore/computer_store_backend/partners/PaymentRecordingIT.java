@@ -200,7 +200,7 @@ class PaymentRecordingIT {
         assertTrue(paymentCapabilities(admin).isEmpty());
         expect(403, admin.read(path));
         // A global capability does not grant access to a specific order.
-        expect(403, manager.read(path));
+        expect(200, manager.read(path));
         expect(403, other.read(path));
         var key = UUID.randomUUID();
         var body = Map.of("amount", "9007199254740993", "method", "CARD");

@@ -37,11 +37,18 @@ async function fill(value) {
     input.dispatchEvent(new window.Event('input', { bubbles: true }))
   })
 }
+
+test('a document-scope 403 hides collection even with a saved retry key and general grants', async () => {
+  window.sessionStorage.setItem('csm:payment-request:' + orderId, '00000000-0000-4000-8000-000000000001')
+  await render({ async history() { throw Object.assign(new Error('denied'), { status: 403 }) } })
+  assert.match(container.querySelector('[role=alert]').textContent, /không có quyền xem/)
+  assert.equal(container.querySelector('form'), null)
+})
 function dispatchSubmit() {
   container.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
 }
 
-test('summary renders exact money and capability gates control the form', async () => {
+test('server capabilities enable collection for Manager or Sales without client ownership inference', async () => {
   let reads = 0
   const client = { async history() { reads++; return history } }
   await render(client, [])

@@ -1,5 +1,7 @@
 # Runtime Permission Seed và Role Grant Rollout — Part 3B-2B
 
+**APPROVED 05/12/2026:** [Sales/Return policy, V16/V17 và TV2 handoff](sales-return-authorization.md) supersede các giả định cũ về SALE_COMPLETE/REFUND_CREATE và D10/D12 trong phạm vi được duyệt. Catalog hiện còn 5 provisional DENY: ROLE_READ, PERMISSION_READ, CUSTOMER_DEACTIVATE, PAYMENT_VOID, REFUND_READ. ADJUSTMENT_REJECT/CANCEL theo quyết định release riêng đã có. Danh sách 9 held codes, 51 eligible, số ô P và mô tả startup Flyway enabled dưới đây là **snapshot lịch sử**, không dùng để cấp grants hoặc khởi động runtime hiện hành. Source hiện tại startup Flyway disabled; migration chỉ chạy bằng runner opt-in. Không tự approve các quyền khác hoặc tuyên bố đã rollout DB đích.
+
 **2026-11-22 — executable source local, base 8bf5b6c:** đã triển khai V2/V3 và runner opt-in ngoài discovery mặc định (mục 14), chưa thực thi. Các mô tả “chưa có executable migration” ở snapshot cũ không còn mô tả source hiện tại; Stage A/B runtime và E2E vẫn chưa chạy.
 
 **Category Integration V1 local:** mục 13 ghi subset/metadata và sáu pairs đã được người dùng chọn cho Category. R01/R02 không còn thiếu lựa chọn payload đối với slice này; phê duyệt DB execution, kiểm kê target, version/checksum/runner và recovery vẫn PENDING. Các đoạn “chưa có manifest cụ thể” bên dưới là snapshot chung trước cập nhật này; không chuyển các permissions khác thành approved.

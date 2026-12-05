@@ -129,7 +129,7 @@ class PermissionPolicyMappingTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"ROLE_READ", "PERMISSION_READ", "CUSTOMER_DEACTIVATE",
-            "SALE_COMPLETE", "PAYMENT_VOID", "REFUND_READ", "REFUND_CREATE"})
+            "PAYMENT_VOID", "REFUND_READ"})
     void eachMistakenProvisionalDatabaseMappingRemainsDenied(String code) {
         when(roles.getResultList()).thenReturn(List.of("ADMIN"));
         when(permissions.getResultList()).thenReturn(List.of(code));
@@ -177,7 +177,7 @@ class PermissionPolicyMappingTest {
     @Test void unmappedProvisionalAndUnknownPoliciesAllKeepTheSameSafe403Contract() throws Exception {
         when(roles.getResultList()).thenReturn(List.of("ADMIN"));
         for (String route : List.of("product", "refund", "unknown")) {
-            when(permissions.getResultList()).thenReturn(List.of("REFUND_CREATE", "UNLISTED_PERMISSION"));
+            when(permissions.getResultList()).thenReturn(List.of("UNLISTED_PERMISSION"));
             mvc.perform(get("/fixture/policy/" + route).queryParam("permission", "CLIENT_SENTINEL"))
                     .andExpect(status().isForbidden())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -205,6 +205,25 @@ class PermissionPolicyMappingTest {
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                 .andExpect(content().string(not(containsString("INTERNAL_SENTINEL"))))
                 .andExpect(content().string(not(containsString("IllegalStateException"))));
+    }
+
+    @Test void approvedSalesScopeNeverUsesCreatorOrGrantAlone() {
+        when(permissions.getResultList()).thenReturn(List.of("RETURN_CONFIRM", "RETURN_UPDATE", "PAYMENT_CREATE"));
+        when(roles.getResultList()).thenReturn(List.of("SALES_STAFF"));
+        policy.requireSalesDocumentScope("RETURN_UPDATE", 42L, 42L);
+        denied(() -> policy.requireSalesDocumentScope("RETURN_UPDATE", 42L, 99L));
+        denied(() -> policy.requireSalesDocumentScope("RETURN_UPDATE", 99L, 42L));
+        denied(() -> policy.requireSalesDocumentScope("RETURN_CONFIRM", 42L, 42L));
+        denied(() -> policy.requireSalesDocumentScope("PAYMENT_CREATE"));
+        when(roles.getResultList()).thenReturn(List.of("ADMIN"));
+        denied(() -> policy.requireSalesDocumentScope("PAYMENT_CREATE", 42L));
+        when(roles.getResultList()).thenReturn(List.of("WAREHOUSE_STAFF"));
+        denied(() -> policy.requireSalesDocumentScope("PAYMENT_CREATE", 42L));
+        when(roles.getResultList()).thenReturn(List.of("MANAGER"));
+        policy.requireSalesDocumentScope("RETURN_CONFIRM", 42L, 42L);
+        policy.requireSalesDocumentScope("PAYMENT_CREATE", 99L);
+        when(permissions.getResultList()).thenReturn(List.of());
+        denied(() -> policy.requireSalesDocumentScope("PAYMENT_CREATE", 42L));
     }
 
     private void signIn() {

@@ -34,6 +34,7 @@ Hệ thống V1 có 4 vai trò chính:
 - Theo dõi tồn kho và cảnh báo tồn thấp.
 - Duyệt điều chỉnh tồn kho.
 - Xem báo cáo.
+- Theo policy đã duyệt 05/12/2026: đọc/thu tiền và xử lý Sales/Return chéo chứng từ với quyền tương ứng; chỉ Manager xác nhận Return, được xác nhận phiếu tự lập và phải ghi audit. Rollout và tích hợp workflow theo [contract TV2](sales-return-authorization.md), chưa đồng nghĩa runtime đã nghiệm thu.
 
 ### 3.3. Sales Staff
 
@@ -41,6 +42,7 @@ Hệ thống V1 có 4 vai trò chính:
 - Tạo và xác nhận đơn bán hàng.
 - Ghi nhận thanh toán.
 - Xử lý trả hàng theo phạm vi V1.
+- Theo policy 05/12/2026: Complete/Cancel và Payment chỉ trên đơn tự lập; Return cần sở hữu cả đơn và phiếu trả, không được xác nhận Return. Refund chỉ nội bộ Cancel/Return, không có API độc lập.
 - Xem thông tin sản phẩm và tồn kho cần thiết cho bán hàng.
 
 ### 3.4. Warehouse Staff

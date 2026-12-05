@@ -1,6 +1,6 @@
 # Permission Matrix V1 — Authorization Part 3B-1
 
-**Release rush V1 — quyết định triển khai TV1:** [Release tracker](release-tracker.md#chính-sách-v1-dùng-để-triển-khai-release-rush) bổ sung quyết định D10/D12/P07/D11. V14/V15 đóng băng 12 mã và 15 mapping cho Payment, Revenue Reports, Stocktake và Adjustment. `ADJUSTMENT_REJECT` và `ADJUSTMENT_CANCEL` hiện thuộc nhóm eligible trong source với actor cụ thể, grant DB và cổng mặc định tắt. `REFUND_CREATE` vẫn bị từ chối theo policy hiện hành. Các trạng thái bên dưới mô tả snapshot lịch sử.
+**APPROVED 05/12/2026 — Sales/Payment/Return/Refund:** [Decision và TV2 handoff](sales-return-authorization.md) thay thế D05/D06/D09/D10/D12 cũ trong đúng phạm vi đã nêu. **A = APPROVED** cho 9 mã ở §4.6; không khẳng định grants đã được rollout trên môi trường đích. Các quyền đọc khác và module khác giữ nguyên. V14/V15 lịch sử không đổi; V16/V17 là rollout mới, startup vẫn disabled. Các giả định cũ bên dưới chỉ là lịch sử khi mâu thuẫn policy này. `ADJUSTMENT_REJECT/CANCEL` giữ quyết định release riêng đã có.
 
 **Quyết định riêng Category V1 — theo yêu cầu Category Integration tại ce5019d:** chọn MANAGER → CATEGORY_READ/CREATE/UPDATE/DEACTIVATE; SALES_STAFF và WAREHOUSE_STAFF → CATEGORY_READ; không thêm quyền Category cho ADMIN. Đây là policy được chọn cho đúng slice Category, thay trạng thái đề xuất của bốn dòng Category trong snapshot bên dưới; không approve các phần khác của matrix, không đổi 60 codes/9 PROVISIONAL_DENY, không phải phê duyệt thực thi DB. Source chuẩn bị exact manifest: CategoryPermissionRollout; chưa có runtime grants.
 
@@ -136,20 +136,20 @@ Không có INVENTORY_CREATE/UPDATE/DELETE hoặc INVENTORY_ADJUST kiểu set s�
 | SALE_CREATE | CREATE DRAFT | — | — | P | — | FR-ORD-01/03; G4. |
 | SALE_UPDATE | UPDATE dòng/thông tin DRAFT | — | — | P | — | FR-ORD-02/03; không tự đặt đơn giá/total/status từ client. |
 | SALE_CONFIRM | CONFIRM và Stock Out | — | — | P | — | FR-ORD-04–09/13; G4. |
-| SALE_COMPLETE | Ghi bàn giao/COMPLETED | — | — | H | — | DB-design 4.2; vai trò phân rã PROPOSED; G4, D05. |
-| SALE_CANCEL | CANCEL theo trạng thái | — | — | P | — | FR-ORD-10–12, DB-design mục 4.2 và mục 7, quy tắc 3; G4, D05/D06. |
-| PAYMENT_READ | READ thanh toán và số còn thu | — | P | P | — | FR-PAY-03/05, requirements mục 5. |
-| PAYMENT_CREATE | Ghi khoản thu RECORDED | — | — | P | — | FR-PAY-01–02/04/06; G5. |
+| SALE_COMPLETE | Ghi bàn giao/COMPLETED | — | A | A | — | CONFIRMED + bàn giao thực tế, không bắt buộc paid; scope theo policy 05/12. |
+| SALE_CANCEL | CANCEL theo trạng thái | — | A | A | — | DRAFT/CONFIRMED trước bàn giao; refund dương cần REFUND_CREATE; scope theo policy 05/12. |
+| PAYMENT_READ | READ thanh toán và số còn thu | — | A | A | — | Sales own-order; Manager cross-order; giữ projection hiện có. |
+| PAYMENT_CREATE | Ghi khoản thu RECORDED | — | A | A | — | Sales own-order; Manager cross-order; CONFIRMED/COMPLETED và còn phải thu. |
 | PAYMENT_VOID | VOID ghi nhầm, chưa thu tiền | — | — | H | — | DB-design 4.3; role chi tiết PROPOSED, G5, D06. |
 | RETURN_READ | READ hồ sơ trả hàng | — | P | P | P | FR-RET-01–05, requirements mục 5; Warehouse R, D12. |
-| RETURN_CREATE | CREATE DRAFT và dòng trả | — | — | P | — | FR-RET-01–03; G6. |
-| RETURN_UPDATE | UPDATE DRAFT | — | — | P | — | DB-design 3.4/4.4; phân rã thao tác trên draft, G6. |
-| RETURN_CONFIRM | CONFIRM, restock và refund | — | — | P | — | FR-RET-04–06, DB-design 4.4; G6, D06. |
-| RETURN_CANCEL | CANCEL DRAFT | — | — | P | — | DB-design 4.4 và migration CHECK; G6, D10. |
+| RETURN_CREATE | CREATE DRAFT và dòng trả | — | A | A | — | COMPLETED + fully-paid + P07; scope theo policy 05/12. |
+| RETURN_UPDATE | UPDATE DRAFT | — | A | A | — | Sales sở hữu cả order và return; Manager cross-document. |
+| RETURN_CONFIRM | CONFIRM, restock và refund | — | A | — | — | Manager được confirm phiếu mình lập; actor/time audit bắt buộc. |
+| RETURN_CANCEL | CANCEL DRAFT | — | A | A | — | Sales sở hữu cả order và return; Manager cross-document. |
 | REFUND_READ | READ sự kiện hoàn tiền | — | H | H | — | DB-design 3.4/4.3, yêu cầu xem payment/return; D06/D12. |
-| REFUND_CREATE | REFUND — ghi sự kiện trả tiền đã thu | — | — | H | — | DB-design mục 4.3/4.4 và mục 7, quy tắc 3–5; G5/G6; không phải CRUD refund độc lập, D06/D09. |
+| REFUND_CREATE | REFUND nội bộ Cancel/Return | — | A | A | — | Không API độc lập; transition AND refund nếu tiền dương; zero vẫn transition/scope. |
 
-Các thao tác xóa dòng DRAFT nằm trong SALE_UPDATE/RETURN_UPDATE; không đề xuất xóa payment/refund/return/đơn đã tác động kho. Không thêm bước Manager duyệt đơn bán, return hoặc refund. Manager muốn thực hiện thay nhân viên cần quyết định mapping riêng; role giám sát không tự thành quyền ghi. REFUND_CREATE/PAYMENT_VOID/SALE_COMPLETE chưa đủ căn cứ actor chi tiết nên giữ H. Khi một transition bắt buộc refund mà quyền refund chưa được chốt, từ chối toàn bộ transition, không cho chạy phần kho trước.
+Các thao tác xóa dòng DRAFT giữ trong SALE_UPDATE/RETURN_UPDATE. Chỉ Manager confirm Return, được confirm phiếu do mình lập và ghi audit. SALE_COMPLETE/REFUND_CREATE không còn H; PAYMENT_VOID/REFUND_READ vẫn H. Không có endpoint refund độc lập. Refund, inventory movement và document transition phải atomic theo [contract TV2](sales-return-authorization.md).
 
 ### 4.7. Reports — TV1
 
@@ -190,7 +190,7 @@ P chỉ đủ căn cứ về loại hành động/role; thiếu state, ownership
 | G7 — Stocktake/Adjustment | START snapshot dưới cùng inventory row lock với luồng movement. SKU có item chưa đếm IN_PROGRESS hoặc adjustment từ stocktake đang PENDING bị chặn movement theo DB-design; không khóa toàn cửa hàng. COUNT chỉ cập nhật số đếm, không set snapshot/tồn. Chỉ adjustment APPROVED mới đổi tồn + ADJUSTMENT_IN/OUT atomic; approver khác proposed_by kể cả actor có nhiều role. Delta không làm tồn âm; hủy chỉ PENDING, APPROVED/REJECTED là terminal. Khi reject stocktake-linked adjustment, xử lý hủy stocktake/kiểm kê lại theo rule hiện có; audit reject/cancel cụ thể cần D11. |
 | G8 — Reports | Read-only dữ liệu server, giới hạn fields/filter/timezone theo scope. Doanh thu từ đơn COMPLETED trừ return CONFIRMED; không trừ payment_refund lần nữa; không tính lợi nhuận chưa có costing. Báo cáo số bán/trả/tồn phải đối soát nguồn, không tự cấp đọc mọi payment/purchase/user hoặc gọi mutation. |
 
-Permission cho một use case có thể bao gồm side effect nội bộ hợp lệ, không phải quyền CRUD cho mọi bảng bị chạm. Phương án composite ở D06/D09 là permission transition AND REFUND_CREATE trước mọi thay đổi. Hiện REFUND_CREATE là H: return confirm có giá trị hoàn tiền hoặc cancel đã thu tiền phải bị từ chối toàn bộ cho tới khi chốt actor/mapping; không chạy kho/status trước rồi bỏ refund. Trường hợp số tiền thực sự bằng 0 chỉ bỏ gate refund nếu business contract use case xác nhận không có refund, không do client khai báo. Không thêm bước Manager duyệt để bù mapping thiếu. Các invariants kho/tiền/thứ tự khóa/chống lặp vẫn bắt buộc; retry/isolation/transaction owner còn P08/P09, nhưng không ngăn chuẩn bị guard/tests nền tảng.
+Permission transition AND REFUND_CREATE khi tiền hoàn dương đã được APPROVED theo policy 05/12/2026. Zero refund chỉ bỏ gate REFUND_CREATE, vẫn kiểm tra transition/scope/state; số tiền do server xác định dưới lock. Không chạy kho/status trước rồi bỏ refund. Chỉ Manager confirm Return, kể cả phiếu tự lập, với đầy đủ audit. Các invariants tiền/kho/transaction, thứ tự khóa và chống lặp giữ nguyên.
 
 ## 6. Decisions Required — 12 quyết định đã có phương án cụ thể
 
@@ -226,12 +226,16 @@ Permission cho một use case có thể bao gồm side effect nội bộ hợp l
 
 ### D05 — Ai hủy và hoàn tất đơn bán?
 
+**SUPERSEDED:** Actor/scope SALE_COMPLETE và SALE_CANCEL theo [decision APPROVED 05/12/2026](sales-return-authorization.md). Các phương án cũ dưới đây chỉ là lịch sử.
+
 - **Căn cứ:** [requirements.md](requirements.md) FR-ORD-10: “Sales Staff có thể hủy đơn khi trạng thái và business rule cho phép.” [database-design.md](database-design.md) mục 4.2 cho DRAFT cancel, CONFIRMED cancel trước bàn giao, không cancel COMPLETED; COMPLETE khi bàn giao thực tế, độc lập payment status.
 - **Phương án:** SALE_CANCEL cho Sales theo state; không cấp mặc định cho Manager/ADMIN. SALE_COMPLETE vẫn giữ H: phương án sau review là Sales ghi nhận bàn giao, nhưng baseline chưa chỉ rõ actor riêng cho transition này. Không tự suy từ completed_by.
 - **Tác động:** Backend có thể thiết kế guard cancel; CONFIRMED cancel cần reversal đầy đủ và refund tiền đã thu atomic, phần refund chưa rõ thì từ chối toàn bộ (D06). Frontend phân biệt hủy DRAFT, hủy trước bàn giao và trả hàng; không kích hoạt nút Complete chỉ vì có SALE_CONFIRM. Nghiệp vụ không hủy đơn COMPLETED hoặc thêm Manager duyệt hủy.
 - **Trạng thái:** SALE_CANCEL cho Sales/state là BASELINE; actor SALE_COMPLETE là PROVISIONAL/PENDING — DENY. Ownership theo D10; cancel có tiền hoàn chưa đủ điều kiện mở.
 
 ### D06 — Ai thực hiện refund và payment void?
+
+**SUPERSEDED với REFUND_CREATE:** [Decision APPROVED 05/12/2026](sales-return-authorization.md). PAYMENT_VOID/REFUND_READ giữ trạng thái cũ. Các phương án refund dưới đây chỉ là lịch sử.
 
 - **Căn cứ:** [requirements.md](requirements.md) FR-PAY-01 cho Sales ghi nhận khoản thu; FR-RET-06 chỉ cho ghi nhận hoàn tiền nội bộ theo business rule. [database-design.md](database-design.md) mục 4.3: “VOIDED chỉ dùng để sửa bản ghi nhập nhầm khi tiền chưa thực sự được thu”; return refund phải ghi cùng transaction. Các đoạn này chưa chỉ rõ role thực hiện void/refund độc lập.
 - **Phương án:** giữ REFUND_CREATE, REFUND_READ, PAYMENT_VOID ở H, không gán cho Sales hoặc Manager ở bản phát hành chưa chốt actor. Phương án để review là Sales thao tác trong cancel/return, Manager chỉ đọc projection cần thiết; không endpoint refund tùy ý, không thêm approval step.
@@ -256,12 +260,16 @@ Permission cho một use case có thể bao gồm side effect nội bộ hợp l
 
 ### D09 — Role-only hay permission cụ thể?
 
+**APPROVED với composite refund:** transition AND REFUND_CREATE nếu số tiền server tính dương; zero không cần REFUND_CREATE, vẫn giữ scope/state theo [decision 05/12/2026](sales-return-authorization.md). Không thay policy module khác.
+
 - **Căn cứ:** [requirements.md](requirements.md) FR-AUTH-05 yêu cầu từ chối khi không có quyền; NFR-SEC-04: “authorization phải được kiểm tra ở backend.” [database-design.md](database-design.md) mục 3.1 đã có mapping permission, và Part 3A có requirePermission/requireAnyRole; không phải bắt đầu từ contract trống.
 - **Phương án:** mọi use case mới trong catalog dùng requirePermission(code do server chọn); không business use case mới nào chỉ dựa role. User Management dùng ADMIN AND permission tương ứng (D01/D13). requireAnyRole không được OR với permission để bypass. Public/auth routes giữ nguyên policy hiện tại, không thêm permission login/logout.
 - **Tác động:** Backend có thể chuẩn bị constants/allowlist phần P, adapters/checks dùng AuthorizationService hiện có và isolated tests 401/403 ngay. Không gọi guard Part 3A với code H rồi coi một mapping DB tồn tại là phê duyệt contract. Frontend không gửi requiredPermission/role để quyết định quyền; /me hiện tại chưa được mở rộng. Nghiệp vụ có một contract hành động, không thêm approval.
 - **Trạng thái:** kiểm tra phía server và 401/403 là BASELINE; chọn permission cho use case, AND gate và code names là PROPOSED cho triển khai nền tảng. Endpoint/method chưa có mapping, code H và mọi đường chưa được cho phép tiếp tục DENY.
 
 ### D10 — Trạng thái chứng từ và ownership?
+
+**SUPERSEDED trong Sales/Payment/Return/Refund:** [Policy APPROVED 05/12/2026](sales-return-authorization.md) cho Manager cross-document và Sales own-order/own-return. Các giả định cũ dưới đây là lịch sử; scope module khác giữ nguyên.
 
 - **Căn cứ:** [database-design.md](database-design.md) mục 4.1–4.5 và mục 7 chốt state/transaction; mục 3 có created_by/proposed_by/performed_by nhưng sự tồn tại cột audit không tự định nghĩa quyền. [requirements.md](requirements.md) FR-ORD-10/14, FR-PUR-10 chưa quy định staff được thao tác chứng từ của người khác.
 - **Phương án:** áp dụng G1–G8 bắt buộc. Chọn mặc định bảo thủ cho thiết kế: staff chỉ sửa/hủy/confirm draft do mình lập; stocktake count theo performed_by; người khác thao tác ghi bị DENY nếu chưa có scope rõ. Đây là ownership PROVISIONAL, không biến thành baseline hoặc cấp quyền chỉ nhờ là creator. Manager duyệt adjustment của người khác bằng permission là ngoại lệ có căn cứ sẵn.
@@ -276,6 +284,8 @@ Permission cho một use case có thể bao gồm side effect nội bộ hợp l
 - **Trạng thái:** bảo toàn lịch sử/các state hiện có là BASELINE; actor, dữ liệu đọc role/permission và audit reject là PROVISIONAL/PENDING — DENY. Vẫn giữ tên code H để truy vết bản đề xuất, không phải catalog được phép seed.
 
 ### D12 — Quyền READ được xem những trường nào?
+
+**APPROVED 05/12/2026:** Payment Manager cross-order, Sales own-order; giữ projection Payment hiện tại, không thêm dữ liệu nhạy cảm. Thay thế giả định own-only cho Manager; các projection/module khác giữ nguyên theo [decision](sales-return-authorization.md).
 
 - **Căn cứ:** [requirements.md](requirements.md) FR-PRD-01 cho xem thông tin sản phẩm, FR-INV-01 cho xem tồn, FR-ORD-14 cho tra cứu; NFR-MNT-02: “API sử dụng DTO/request-response model phù hợp thay vì mặc định expose trực tiếp toàn bộ entity database.” [database-design.md](database-design.md) mục 3 tách giá nhập purchase, hash, thông tin khách và payment/refund.
 - **Phương án:** READ chỉ trả projection cần cho use case. Lookup Product: ID/SKU/tên/category/giá bán/active và thông tin sản phẩm phù hợp; Inventory: sản phẩm/số lượng/ngưỡng thấp. Không bao gồm unit_cost, hash, session/secret, toàn bộ UserRole/RolePermission hoặc payment/refund khi chỉ có lookup. Báo cáo Manager chỉ projection tổng hợp; Warehouse RETURN_READ không mở thông tin thanh toán.
@@ -340,8 +350,8 @@ Không cần chờ TV2 hoàn thành module hoặc đóng toàn bộ D01–D12. C
 
 | Phần chưa đủ căn cứ/điều kiện | Mặc định hiệu lực | Điều kiện mở trong nhiệm vụ sau |
 |---|---|---|
-| ROLE_READ, PERMISSION_READ, CUSTOMER_DEACTIVATE, ADJUSTMENT_REJECT, ADJUSTMENT_CANCEL, SALE_COMPLETE, PAYMENT_VOID, REFUND_READ, REFUND_CREATE | H — PROVISIONAL/PENDING, không cấp mapping | Chốt actor/action/projection và audit phù hợp; ghi bằng chứng quyết định riêng cho code/use case. |
-| Cancel có tiền hoàn / Return confirm có giá trị hoàn | DENY toàn transition khi REFUND_CREATE chưa được chốt | Mapping refund cụ thể, composite guard và transaction refund + ledger + state rollback đầy đủ. |
+| ROLE_READ, PERMISSION_READ, CUSTOMER_DEACTIVATE, PAYMENT_VOID, REFUND_READ | H — PROVISIONAL/PENDING, không cấp mapping | Chốt actor/action/projection và audit phù hợp. ADJUSTMENT_REJECT/CANCEL theo quyết định release riêng đã có; không đổi grant ở task này. |
+| Cancel có tiền hoàn / Return confirm có giá trị hoàn | APPROVED: transition AND REFUND_CREATE theo scope 05/12; fail-closed trước rollout/integration | Transaction refund + ledger + state rollback đầy đủ; zero chỉ bỏ gate refund. |
 | Ghi chứng từ của người khác; action/READ chưa có record scope hoặc field projection | DENY phần scope chưa xác định; không suy creator có quyền | Chốt ownership D10 và projection D12 cho use case cụ thể. |
 | Manager user administration/purchase confirm; ADMIN business khác INVENTORY_READ; staff reports | Không gán mặc định qua các role đó | Quyết định mapping bổ sung có căn cứ; không lấy UI hoặc quyền role khác làm shortcut. |
 | Tự khóa/tự gỡ ADMIN; thao tác làm activeAdminCount = 0 hoặc không bảo đảm kiểm tra đồng thời | DENY; trường hợp invariant là business conflict | Hoàn thiện invariant/transaction tests; chỉ nới tự thao tác nếu có quyết định/session contract riêng. |

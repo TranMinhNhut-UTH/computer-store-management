@@ -56,11 +56,12 @@ public class RefundService {
         this.time = time;
     }
 
-    /** Caller checks transition rights, locks the order first, and cancels/reverses stock in the same transaction. */
+    /** Checks transition rights/scope even for zero money. Caller cancels/reverses stock in this transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<RefundReceipt> refundForCancellation(long orderId, String reason) {
-        var actor = permissions.requirePermission(REFUND_CREATE.code());
-        var order = lockedOrder(orderId, actor);
+        var actor = permissions.requirePermission("SALE_CANCEL");
+        var order = lockedOrder(orderId);
+        permissions.requireSalesDocumentScope("SALE_CANCEL", order.getCreatedBy().getId());
         if (order.getStatus() != SalesOrderStatus.CONFIRMED) {
             throw conflict("Only a confirmed order can be refunded for cancellation.");
         }
@@ -72,6 +73,10 @@ public class RefundService {
             var remaining = remaining(payment);
             if (remaining.signum() > 0) candidates.add(new RefundLine(payment, remaining));
         }
+        if (!candidates.isEmpty()) {
+            permissions.requirePermission(REFUND_CREATE.code());
+            permissions.requireSalesDocumentScope(REFUND_CREATE.code(), order.getCreatedBy().getId());
+        }
         return persist(orderId, null, validReason(reason), actor, candidates);
     }
 
@@ -81,14 +86,15 @@ public class RefundService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<RefundReceipt> refundForReturn(long orderId, long returnId, List<Allocation> allocations) {
-        var actor = permissions.requirePermission(REFUND_CREATE.code());
-        var order = lockedOrder(orderId, actor);
-        if (returnId <= 0 || allocations == null || allocations.isEmpty()) throw invalid();
+        var actor = permissions.requirePermission("RETURN_CONFIRM");
+        var order = lockedOrder(orderId);
+        if (returnId <= 0 || allocations == null) throw invalid();
         var saleReturn = returns.findById(returnId).orElseThrow(() -> missing("Sales return was not found."));
         if (!order.getId().equals(saleReturn.getOrder().getId())) {
             throw conflict("Sales return does not belong to this order.");
         }
-        requireOwner(saleReturn.getCreatedBy().getId(), actor);
+        permissions.requireSalesDocumentScope("RETURN_CONFIRM", order.getCreatedBy().getId(),
+                saleReturn.getCreatedBy().getId());
         if (order.getStatus() != SalesOrderStatus.COMPLETED || saleReturn.getStatus() != SalesReturnStatus.DRAFT) {
             throw conflict("Refund requires a draft return for a completed order.");
         }
@@ -119,6 +125,11 @@ public class RefundService {
         if (total.compareTo(returnValue) != 0 || total.compareTo(due) > 0) {
             throw conflict("Refund allocations must match the value of the return.");
         }
+        if (total.signum() > 0) {
+            permissions.requirePermission(REFUND_CREATE.code());
+            permissions.requireSalesDocumentScope(REFUND_CREATE.code(), order.getCreatedBy().getId(),
+                    saleReturn.getCreatedBy().getId());
+        }
         var candidates = new ArrayList<RefundLine>();
         for (var entry : byPayment.entrySet()) {
             var payment = payments.findByIdAndOrderForUpdate(entry.getKey(), orderId)
@@ -135,14 +146,13 @@ public class RefundService {
         return persist(orderId, saleReturn, validReason(saleReturn.getReason()), actor, candidates);
     }
 
-    private SalesOrder lockedOrder(long orderId, CurrentActor actor) {
+    private SalesOrder lockedOrder(long orderId) {
         if (!Integer.valueOf(TransactionDefinition.ISOLATION_READ_COMMITTED)
                 .equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel())) {
             throw new IllegalStateException("Refund requires a READ_COMMITTED caller transaction.");
         }
         if (orderId <= 0) throw invalid();
         var order = orders.findByIdForUpdate(orderId).orElseThrow(() -> missing("Sales order was not found."));
-        requireOwner(order.getCreatedBy().getId(), actor);
         return order;
     }
 
@@ -182,12 +192,6 @@ public class RefundService {
     private static String validReason(String reason) {
         if (reason == null || reason.isBlank() || reason.codePointCount(0, reason.length()) > 500) throw invalid();
         return reason.strip();
-    }
-
-    private static void requireOwner(Long ownerId, CurrentActor actor) {
-        if (!actor.userId().equals(ownerId)) {
-            throw new BusinessException(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.detail());
-        }
     }
 
     private static BigDecimal zero(BigDecimal amount) {
