@@ -34,6 +34,19 @@ public class PermissionPolicy {
         return access.actor();
     }
 
+    /** Owners must be read from locked documents by a writer, never from request fields. */
+    public void requireSalesDocumentScope(String requiredCode, Long... ownerIds) {
+        var access = authorization.resolveWithPermission(requiredCode);
+        requireEligible(requiredCode);
+        if (access.roles().contains(EmployeeRole.MANAGER)) return;
+        if (!access.roles().contains(EmployeeRole.SALES_STAFF)
+                || PermissionCode.RETURN_CONFIRM.code().equals(requiredCode)
+                || ownerIds == null || ownerIds.length == 0
+                || Arrays.stream(ownerIds).anyMatch(id -> !access.actor().userId().equals(id))) {
+            throw new BusinessException(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.detail());
+        }
+    }
+
     /** Authorize a read and report only the eligible actions offered by that use case. */
     public List<String> availableActions(PermissionCode required, PermissionCode... offered) {
         var access = authorization.resolveWithPermission(required.code());

@@ -49,7 +49,8 @@ class RefundServiceTest {
         actor = mock(AppUser.class);
         when(actor.getId()).thenReturn(7L);
         when(users.getReferenceById(7L)).thenReturn(actor);
-        when(policy.requirePermission("REFUND_CREATE")).thenReturn(new CurrentActor(7L, "fixture"));
+        when(policy.requirePermission("SALE_CANCEL")).thenReturn(new CurrentActor(7L, "fixture"));
+        when(policy.requirePermission("RETURN_CONFIRM")).thenReturn(new CurrentActor(7L, "fixture"));
         order = entity(SalesOrder.class, 1);
         order.setStatus(SalesOrderStatus.COMPLETED);
         order.setTotalAmount(decimal("100"));
@@ -155,11 +156,37 @@ class RefundServiceTest {
         verify(payments, never()).findByIdAndOrderForUpdate(anyLong(), anyLong());
     }
 
-    @Test void deniedProvisionalGrantDoesNotTouchOrder() {
-        when(policy.requirePermission("REFUND_CREATE"))
+    @Test void deniedTransitionDoesNotTouchOrder() {
+        when(policy.requirePermission("RETURN_CONFIRM"))
                 .thenThrow(new BusinessException(ErrorCode.ACCESS_DENIED, "Access is denied."));
         reject(ErrorCode.ACCESS_DENIED, () -> service.refundForReturn(1, 2, allocation("30")));
         verifyNoInteractions(orders);
+    }
+
+    @Test void zeroRefundSkipsOnlyRefundGrantForCancellationAndReturn() {
+        when(policy.requirePermission("REFUND_CREATE"))
+                .thenThrow(new BusinessException(ErrorCode.ACCESS_DENIED, "Access is denied."));
+        order.setStatus(SalesOrderStatus.CONFIRMED);
+        when(payments.findRecordedForUpdate(1L)).thenReturn(List.of());
+        assertTrue(service.refundForCancellation(1, "No money collected").isEmpty());
+        verify(policy).requireSalesDocumentScope("SALE_CANCEL", 7L);
+        order.setStatus(SalesOrderStatus.COMPLETED);
+        draft(2, "0");
+        assertTrue(service.refundForReturn(1, 2, List.of()).isEmpty());
+        verify(policy).requireSalesDocumentScope("RETURN_CONFIRM", 7L, 7L);
+        verify(policy, never()).requirePermission("REFUND_CREATE");
+        verify(refunds, never()).saveAndFlush(any());
+    }
+
+    @Test void positiveReturnAndCancellationRequireRefundGrantBeforeWrites() {
+        when(policy.requirePermission("REFUND_CREATE"))
+                .thenThrow(new BusinessException(ErrorCode.ACCESS_DENIED, "Access is denied."));
+        reject(ErrorCode.ACCESS_DENIED, () -> service.refundForReturn(1, 2, allocation("30")));
+        order.setStatus(SalesOrderStatus.CONFIRMED);
+        when(payments.findRecordedForUpdate(1L)).thenReturn(List.of(payment));
+        reject(ErrorCode.ACCESS_DENIED, () -> service.refundForCancellation(1, "Cancellation"));
+        verify(policy).requireSalesDocumentScope("RETURN_CONFIRM", 7L, 7L);
+        verify(policy).requireSalesDocumentScope("SALE_CANCEL", 7L);
     }
 
     @Test void requiresReadCommittedFromTheCaller() {

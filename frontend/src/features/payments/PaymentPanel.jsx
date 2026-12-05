@@ -40,10 +40,10 @@ function OrderPayments({ orderId, client, canRecord }) {
       if (controller.signal.aborted) return
       if (page > 0 && page >= data.totalPages) setPage(Math.max(0, data.totalPages - 1))
       else setResult(data)
-    }).catch(() => {
+    }).catch(error => {
       if (controller.signal.aborted) return
       setResult(null)
-      setReadError('Không thể tải lịch sử thanh toán.')
+      setReadError(error.status === 403 ? 'Bạn không có quyền xem thanh toán của đơn này.' : 'Không thể tải lịch sử thanh toán.')
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
@@ -121,7 +121,7 @@ function OrderPayments({ orderId, client, canRecord }) {
       <RecordPagination result={result} noun="khoản thanh toán" onPage={next => { setLoading(true); setPage(next) }} />
     </>}
     {canRecord && pendingKey && !retry && <p role="status">Có khoản thu chưa xác nhận. Kiểm tra lịch sử, sau đó nhập lại đúng số tiền và phương thức để thử lại với cùng mã yêu cầu.</p>}
-    {canRecord && (payable || retry || pendingKey) && <form onSubmit={submit}>
+    {canRecord && !readError && (payable || retry || pendingKey) && <form onSubmit={submit}>
       <fieldset disabled={saving || Boolean(retry)}>
         <TextInput label="Số tiền thu" value={amount} inputMode="numeric" maxLength={19}
           onChange={event => setAmount(event.target.value)} />

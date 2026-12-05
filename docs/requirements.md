@@ -423,6 +423,8 @@ Lỗi nội bộ không được trả stack trace hoặc thông tin nhạy cả
 
 ## 5. Ma trận quyền mức cao
 
+**Cập nhật đã duyệt 05/12/2026:** quyền chi tiết Sales/Payment/Return/Refund theo [policy hiện hành](sales-return-authorization.md) thay thế các ô mức cao cũ tương ứng: Manager thu tiền/xử lý chéo chứng từ, chỉ Manager confirm Return (kể cả phiếu tự lập), Sales own-order/own-return. Các ô chức năng khác dưới đây không thay đổi. Chính sách này không tự cấp SALE_CREATE/UPDATE/CONFIRM cho Manager hoặc mở rộng các quyền đọc khác.
+
 Ký hiệu:
 
 - `✓`: được phép trong phạm vi V1.
