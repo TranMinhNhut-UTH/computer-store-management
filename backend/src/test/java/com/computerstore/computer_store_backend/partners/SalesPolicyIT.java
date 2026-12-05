@@ -59,21 +59,23 @@ class SalesPolicyIT {
             db.update("DELETE FROM permission WHERE code='SALE_COMPLETE'");
             var rollout = Flyway.configure().dataSource(db.getDataSource())
                     .locations("classpath:operations/release/v1","classpath:operations/salespolicy/v1").load();
-            assertEquals(2,rollout.migrate().migrationsExecuted);
+            assertEquals(3,rollout.migrate().migrationsExecuted);
             rollout.validate();
             assertEquals(886683154, rollout.info().all()[4].getResolvedChecksum());
             assertEquals(781752451, rollout.info().all()[5].getResolvedChecksum());
+            assertEquals("18",rollout.info().all()[6].getVersion().getVersion());
             assertEquals(0,rollout.migrate().migrationsExecuted);
             var permissionsSnapshot = db.queryForList("SELECT * FROM permission ORDER BY id");
             var grantsSnapshot = db.queryForList("SELECT * FROM role_permission ORDER BY id");
             assertTrue(grantsSnapshot.containsAll(originalGrants));
-            assertEquals(7, permissionsSnapshot.size() - before.size());
+            assertEquals(8, permissionsSnapshot.size() - before.size());
             assertEquals(Set.of("SALE_COMPLETE", "SALE_CANCEL", "RETURN_CREATE", "RETURN_UPDATE",
-                    "RETURN_CONFIRM", "RETURN_CANCEL", "REFUND_CREATE"),
+                    "RETURN_CONFIRM", "RETURN_CANCEL", "REFUND_CREATE", "SALE_READ"),
                     permissionsSnapshot.stream().filter(row -> !before.contains(row))
                             .map(row -> (String) row.get("code")).collect(java.util.stream.Collectors.toSet()));
             script(db, 16);
             script(db, 17);
+            script(db, 18);
             assertEquals(permissionsSnapshot, db.queryForList("SELECT * FROM permission ORDER BY id"));
             assertEquals(grantsSnapshot, db.queryForList("SELECT * FROM role_permission ORDER BY id"));
             db.update("""
@@ -89,13 +91,13 @@ class SalesPolicyIT {
                     JOIN permission p ON p.id=rp.permission_id WHERE r.code='ADMIN' AND p.code='SALE_COMPLETE'
                     """);
             assertEquals(before,db.queryForList("SELECT * FROM permission WHERE id<=? ORDER BY id",before.size()));
-            Set<String> codes = Set.of("SALE_COMPLETE","SALE_CANCEL","PAYMENT_READ","PAYMENT_CREATE",
+            Set<String> codes = Set.of("SALE_COMPLETE","SALE_CANCEL","PAYMENT_READ","PAYMENT_CREATE","SALE_READ",
                     "RETURN_CREATE","RETURN_UPDATE","RETURN_CONFIRM","RETURN_CANCEL","REFUND_CREATE");
             var pairs=db.queryForList("""
                     SELECT CONCAT(r.code,':',p.code) FROM role_permission rp
                     JOIN app_role r ON r.id=rp.role_id JOIN permission p ON p.id=rp.permission_id
                     """,String.class);
-            assertEquals(17, pairs.stream().filter(pair -> codes.contains(pair.substring(pair.indexOf(':') + 1))).count());
+            assertEquals(19, pairs.stream().filter(pair -> codes.contains(pair.substring(pair.indexOf(':') + 1))).count());
             for(var role: List.of("ADMIN","MANAGER","SALES_STAFF","WAREHOUSE_STAFF")) {
                 for(var code:codes) assertEquals(role.equals("MANAGER")
                         || role.equals("SALES_STAFF") && !code.equals("RETURN_CONFIRM"),pairs.contains(role+":"+code));
@@ -121,6 +123,7 @@ class SalesPolicyIT {
                     var advertised=StaffManagementIT.expect(200,browser.read("/api/v1/auth/ui-capabilities")).get("permissions");
                     var capabilitySet=new java.util.HashSet<String>();
                     advertised.forEach(value -> capabilitySet.add(value.asString()));
+                    assertEquals(paymentRole,capabilitySet.contains("SALE_READ"));
                     assertEquals(paymentRole,capabilitySet.contains("PAYMENT_CREATE"));
                     assertEquals(paymentRole,capabilitySet.contains("PAYMENT_READ"));
                     var projection=StaffManagementIT.expect(paymentRole?200:403,browser.read("/api/v1/sales-orders/1/payments"));
@@ -129,6 +132,14 @@ class SalesPolicyIT {
                         assertFalse(projection.has("customer"));
                     }
                     StaffManagementIT.expect(role.equals("manager")?200:403,browser.read("/api/v1/sales-orders/2/payments"));
+                    StaffManagementIT.expect(role.equals("manager")||role.equals("sales")?200:403,
+                            browser.read("/api/v1/sales-orders/1"));
+                    var ordersPage=browser.read("/api/v1/sales-orders?page=0&size=20");
+                    if(role.equals("manager")) assertEquals(3,StaffManagementIT.expect(200,ordersPage)
+                            .get("totalElements").asInt());
+                    else if(role.equals("sales")) assertEquals(3,StaffManagementIT.expect(200,ordersPage)
+                            .get("totalElements").asInt());
+                    else StaffManagementIT.expect(403,ordersPage);
                     var token=auth.authenticate(UsernamePasswordAuthenticationToken.unauthenticated("policy."+role,StaffManagementIT.PASSWORD));
                     SecurityContextHolder.getContext().setAuthentication(token);
                     try {
@@ -199,7 +210,12 @@ class SalesPolicyIT {
     }
 
     private static void script(org.springframework.jdbc.core.JdbcTemplate db, int version) throws Exception {
-        String file = version == 16 ? "V16__register_sales_return_permissions.sql" : "V17__grant_sales_return_permissions.sql";
+        String file = switch (version) {
+            case 16 -> "V16__register_sales_return_permissions.sql";
+            case 17 -> "V17__grant_sales_return_permissions.sql";
+            case 18 -> "V18__grant_sales_order_read_scope.sql";
+            default -> throw new IllegalArgumentException("Unexpected sales policy migration.");
+        };
         try(var connection=db.getDataSource().getConnection()) {
             org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(connection,
                     new org.springframework.core.io.ClassPathResource("operations/salespolicy/v1/"+file));

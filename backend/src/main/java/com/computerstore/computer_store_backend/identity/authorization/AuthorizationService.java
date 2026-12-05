@@ -35,6 +35,13 @@ public class AuthorizationService {
         return current;
     }
 
+    boolean hasPermissionForRole(String requiredCode, EmployeeRole role) {
+        var current = access.resolveCurrent();
+        return RoleResolutionService.isCanonicalPermissionCode(requiredCode)
+                && current.permissionCodes().contains(requiredCode)
+                && current.roles().contains(role);
+    }
+
     private static BusinessException denied() {
         return new BusinessException(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.detail());
     }

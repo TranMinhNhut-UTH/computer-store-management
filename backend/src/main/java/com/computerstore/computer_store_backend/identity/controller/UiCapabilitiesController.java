@@ -17,6 +17,8 @@ public class UiCapabilitiesController {
             CATEGORY_READ, CATEGORY_CREATE, CATEGORY_UPDATE, CATEGORY_DEACTIVATE,
             PRODUCT_READ, PRODUCT_CREATE, PRODUCT_PRICE_UPDATE, SUPPLIER_READ, CUSTOMER_READ,
             INVENTORY_READ, INVENTORY_LEDGER_READ, PURCHASE_READ, PURCHASE_CREATE,
+            SALE_READ, SALE_CREATE, SALE_UPDATE, SALE_CONFIRM, SALE_COMPLETE, SALE_CANCEL,
+            RETURN_READ, RETURN_CREATE, RETURN_UPDATE, RETURN_CONFIRM, RETURN_CANCEL,
             PURCHASE_UPDATE, PURCHASE_CONFIRM, PURCHASE_CANCEL);
     private static final List<PermissionCode> INVENTORY_WORKFLOW_CODES = List.of(
             STOCKTAKE_READ, STOCKTAKE_START, STOCKTAKE_COUNT,
@@ -50,6 +52,7 @@ public class UiCapabilitiesController {
                 .filter(code -> code.status() == PermissionCode.Status.ELIGIBLE_PROPOSED)
                 .filter(code -> code != ADJUSTMENT_REJECT || access.roles().contains(EmployeeRole.MANAGER))
                 .filter(code -> code != ADJUSTMENT_CANCEL || access.roles().contains(EmployeeRole.WAREHOUSE_STAFF))
+                .filter(code -> code != RETURN_CONFIRM || access.roles().contains(EmployeeRole.MANAGER))
                 .map(PermissionCode::code)
                 .filter(access.permissionCodes()::contains)
                 .toList());

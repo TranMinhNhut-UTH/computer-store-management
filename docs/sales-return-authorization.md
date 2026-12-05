@@ -22,14 +22,21 @@ TV1 và TV2 đã thống nhất policy sau theo xác nhận của chủ dự án
 - Refund chỉ nội bộ Cancel/Return, không có API độc lập. Refund dương: transition permission **AND** REFUND_CREATE. Refund thực sự bằng 0: vẫn transition permission + ownership + state, bỏ riêng REFUND_CREATE. Số tiền do server đọc/tính dưới transaction lock, không tin cờ `noRefund`/amount của client.
 - Không thay đổi projection Payment: số chứng từ, số tiền/phương thức/trạng thái/thời điểm và tổng thu/còn phải thu. Không thêm employee, customer, secret hoặc ghi chú nhạy cảm vào response.
 
+## Bổ sung SALE_READ — APPROVED 06/12/2026
+
+- MANAGER được tìm kiếm, đọc danh sách và chi tiết mọi đơn bán để giám sát, xử lý ngoại lệ và tiếp quản công việc. SALES_STAFF chỉ đọc đơn mình lập. ADMIN và WAREHOUSE_STAFF không có SALE_READ.
+- Các transition vẫn có permission/state/scope riêng; SALE_READ không tự cho phép sửa, complete, cancel, thanh toán hoặc refund. MANAGER cross-order transitions vẫn cần permission tương ứng.
+- V18 đăng ký canonical `SALE_READ` nếu chưa có và cấp chính xác cho MANAGER + SALES_STAFF; không thay đổi V16/V17 đã phát hành/đã áp dụng. Kiểm tra version collision và history trước khi rollout.
+
 ## Migration / release
 
-- V1–V15 không đổi. Remote TV2 `feature/tv2-sales` được kiểm tra tại `657fcbe`; không có V16/V17 ở snapshot này. Trước rollout phải fetch và kiểm tra lại version collision.
+- V1–V15 không đổi. V16/V17 đã có trên main; V18 bổ sung SALE_READ sau khi duyệt 06/12. Trước rollout phải fetch và kiểm tra lại version collision.
 - V16 `operations/salespolicy/v1/V16__register_sales_return_permissions.sql`: 7 mã còn thiếu; PAYMENT_READ/CREATE đã có từ V14. Metadata `name=code`, `description=NULL`. Checksum **886683154**.
 - V17 `V17__grant_sales_return_permissions.sql`: final set đúng **17 cặp** (MANAGER 9, SALES_STAFF 8). Giữ cặp tương thích sẵn có và toàn bộ grants module khác. V15 đã có 3 cặp Payment; V17 thêm 14 trên baseline này. Checksum **781752451**.
+- V18 `V18__grant_sales_order_read_scope.sql`: đăng ký canonical `SALE_READ` nếu thiếu, cấp MANAGER + SALES_STAFF; preflight từ chối metadata sai và mapping role ngoài hai role được duyệt.
 - Conflict metadata, thiếu prerequisite hoặc mapping ngoài ma trận: fail trước INSERT, không overwrite/revoke/repair. Các INSERT không tạo duplicate và giữ IDs/timestamps tương thích. Đối chiếu history sau lỗi; không tự retry hoặc sửa history.
-- Runner riêng: `com.computerstore.computer_store_backend.operations.salespolicy.v1.SalesPolicyMigrationRunner`; hai flags bắt buộc `--apply-approved-sales-policy --confirm-target=computer_store_dev`. Chỉ chấp nhận `DB_URL=jdbc:mysql://127.0.0.1:3306/computer_store_dev`, kiểm tra schema/port/MySQL 8.0 và history thực V1–V15 SUCCESS khớp checksum, V16/V17 PENDING. Không baseline giả trên DB đích.
-- V16/V17 nằm ngoài `classpath:db/migration`; Flyway startup vẫn disabled. Không cần bật migration tự động. Rollout đích cần phê duyệt riêng, dừng writers và backup đã kiểm tra restore. Task này chỉ chạy MySQL disposable, chưa rollout dev.
+- Runner riêng: `com.computerstore.computer_store_backend.operations.salespolicy.v1.SalesPolicyMigrationRunner`; hai flags bắt buộc `--apply-approved-sales-policy --confirm-target=computer_store_dev`. Chỉ chấp nhận `DB_URL=jdbc:mysql://127.0.0.1:3306/computer_store_dev`, kiểm tra schema/port/MySQL 8.0 và history thực V1–V15 SUCCESS khớp checksum, V16–V18 PENDING. Không baseline giả trên DB đích.
+- V16–V18 nằm ngoài `classpath:db/migration`; Flyway startup vẫn disabled. Không cần bật migration tự động. Rollout đích cần phê duyệt riêng, dừng writers và backup đã kiểm tra restore. Không chạy rollout đích trong task này.
 
 Build/classpath cho operator sau khi được duyệt rollout (không tự thực thi khi load cấu hình):
 
@@ -47,25 +54,23 @@ $salesPolicyClassPath = (Join-Path $PWD 'target/classes') + ';' + (Get-Content t
 
 Giữ `csm.payment.enabled=false` và các feature gate chưa nghiệm thu ở trạng thái tắt. Capabilities chỉ phản ánh grant tổng quát, không thay scope chứng từ. UI không suy quyền bằng role/creator; lịch sử bị 403 thì không hiển thị form thu tiền. Retry key vẫn gắn với người đã ghi khoản thu, Manager không chiếm retry của Sales.
 
-## Exact handoff cho TV2 — chưa tích hợp workflow
+## RET-001 implementation notes
 
-Trong transaction **READ_COMMITTED**, khóa `SalesOrderRepository.findByIdForUpdate(orderId)` trước khi đọc aggregate/chuyển state/khóa payment hoặc Inventory. Mọi writer dùng cùng thứ tự order → payment IDs tăng → product/balance IDs tăng.
+Trong transaction **READ_COMMITTED**, khóa Sales Order trước khi đọc aggregate/chuyển state; Return confirmation khóa Return, các payment theo ID tăng, rồi inventory products/balances theo ID tăng.
 
-1. Complete/Cancel: gọi `PermissionPolicy.requireSalesDocumentScope("SALE_COMPLETE" / "SALE_CANCEL", order.getCreatedBy().getId())`; scope không thay state/physical-handover validation.
-2. Return create/update/cancel: permission tương ứng + `requireSalesDocumentScope(code, order.createdBy.id, return.createdBy.id)`. Khi tạo mới lấy creator từ authenticated actor; không nhận owner từ request. RETURN_READ giữ mapping đã có; Warehouse read không được mở Payment projection.
-3. Return confirm: `requireSalesDocumentScope("RETURN_CONFIRM", order.createdBy.id, return.createdBy.id)`. MANAGER có grant được confirm cả phiếu mình lập và phiếu của Sales. SALES_STAFF bị deny kể cả DB nhầm grant. Kiểm tra COMPLETED, fully-paid, P07 và số lượng nguồn trước writes; ghi `confirmed_by/confirmed_at` đúng actor/time.
-4. Cancel CONFIRMED: luôn gọi `RefundService.refundForCancellation(orderId, reason)` trước transition và đảo kho. Service tính số tiền còn hoàn và tự áp dụng gate dương/zero. Không đặt `requirePermission(REFUND_CREATE)` vô điều kiện ở caller/UI; không dùng client amount để bỏ gate. DRAFT cancel không có refund/movement.
-5. Return confirm: gọi `refundForReturn(orderId, returnId, allocations)` khi return vẫn DRAFT; total phải khớp giá trị return lines server-side. Allocation chỉ phân bổ trên payment gốc, không quyết định total. Return zero-value dùng list rỗng; vẫn kiểm tra state, fully-paid, transition và scope. Sau đó restock và chuyển CONFIRMED trong **cùng transaction**. Không gọi helper từ endpoint refund riêng hoặc transaction mới.
-6. Exception phải rollback toàn bộ refund + ledger/balance + document/audit; không catch rồi commit status. Unique nguồn refund và order lock chống ghi lặp. Không commit refund riêng rồi mới cập nhật Sales/Return.
-7. `availableActions` của Sales/Return cần áp dụng quyền + scope/state server-side; bỏ filter REFUND_CREATE vô điều kiện khi refund thật bằng 0. Mapping này không tự mở SALE_CREATE/UPDATE/CONFIRM cho Manager và không đổi quyền đọc khác.
+1. Return create/update/cancel use the matching permission and `requireSalesDocumentScope` for both order creator and return creator. The authenticated actor supplies the creator; ownership never comes from request fields.
+2. Return confirmation is Manager-only, including when a mistaken DB mapping grants `RETURN_CONFIRM` to Sales Staff. Validate COMPLETED, fully paid, P07 and all source quantities before writes; record the actual confirming actor/time.
+3. Confirm calls `RefundService.refundForReturn` while the Return remains DRAFT. The server computes the total from original order-line snapshots; allocations only distribute that value across original payments. Zero-value returns still validate state, scope and transition, but do not require `REFUND_CREATE` or create a refund event.
+4. Only positive restock quantities call `applyReturnIn`. Refund, inventory movement/balance, audit and CONFIRMED state share the caller's READ_COMMITTED transaction. Any exception rolls back every write; repeat confirmation cannot create another refund or movement.
+5. Return `allowedActions` reflect both current grants and role/state. A user without `RETURN_CONFIRM` can still read/create permitted returns; clients must honor both capabilities and server action hints.
 
-Remote Sales `657fcbe` còn own-only ở complete/cancel và chưa có Return workflow. TV2 cần sửa caller/action hints theo contract trên. TV1 không thay file workflow TV2 trong task này. Chưa claim live Sale Complete/Return Confirm, P07 enforcement hay atomic inventory transition từ caller thật PASS chỉ từ helper tests.
+The backend and Sales detail frontend are implemented locally; see the [Return API contract](sales-return-api.md) and [release evidence](release-tracker.md). This does not claim that target-DB grants were installed or that target runtime smoke passed.
 
 ## Evidence và giới hạn
 
-`SalesPolicyIT`: SQL V16/V17 trên MySQL 8.0 disposable; exact 4-role matrix, metadata/grant conflict, idempotency, bảo toàn rows; real authorization chain, Manager cross-order Payment/Refund, self-created Return refund actor/time, Sales cross-scope denial, positive refund thiếu grant bị deny, zero refund không cần grant, rollback. `PaymentRecordingIT` / `RefundWorkflowIT`: retry, concurrent collection/cancel/refund và transaction rollback; fixture persistence của RefundWorkflowIT không thay bằng chứng authorization thật của SalesPolicyIT.
+`SalesPolicyIT`: SQL V16–V18 trên MySQL 8.0 disposable; exact role matrix, SALE_READ manager cross-order/Staff own-order, metadata/grant conflict, idempotency, bảo toàn rows; real authorization chain, Manager cross-order Payment/Refund, self-created Return refund actor/time, Sales cross-scope denial, positive refund thiếu grant bị deny, zero refund không cần grant, rollback. `PaymentRecordingIT` / `RefundWorkflowIT`: retry, concurrent collection/cancel/refund và transaction rollback; fixture persistence của RefundWorkflowIT không thay bằng chứng authorization thật của SalesPolicyIT.
 
-Sales/Returns end-to-end, audit transition của TV2, physical handover/P07 và grants trên môi trường đích vẫn cần TV2 integration + controlled rollout + acceptance. P07 và quyền module khác không được thay đổi trong quyết định này.
+The older SalesPolicyIT evidence below predates the local TV2 workflow integration. Current disposable-MySQL and frontend acceptance evidence is recorded in the release tracker. Target-DB grants, controlled rollout and runtime smoke remain separate release gates. P07 and permissions outside this decision are unchanged.
 
 Verification của source này: Maven package **589/589 PASS**, gồm SalesPolicyIT, PaymentRecordingIT, RefundWorkflowIT và StocktakeWorkflowIT trên DB disposable; frontend **170/170 PASS** và production build PASS. Không truy cập computer_store_dev.
 

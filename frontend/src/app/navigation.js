@@ -8,7 +8,7 @@ export const navigationGroups = [
   { label: 'Giao dịch & kho', items: [
     { id: 'inventory', label: 'Kho hàng', permission: 'INVENTORY_READ' },
     { id: 'purchases', label: 'Nhập hàng', permission: 'PURCHASE_READ' },
-    { id: 'sales', label: 'Bán hàng' }, { id: 'payments', label: 'Thanh toán' },
+    { id: 'sales', label: 'Bán hàng', permission: 'SALE_READ' }, { id: 'payments', label: 'Thanh toán' },
     { id: 'returns', label: 'Trả hàng' }, { id: 'refunds', label: 'Hoàn tiền' },
     { id: 'stocktake', label: 'Kiểm kê', permission: 'STOCKTAKE_READ' },
     { id: 'adjustments', label: 'Điều chỉnh tồn kho', permission: 'ADJUSTMENT_READ' },
