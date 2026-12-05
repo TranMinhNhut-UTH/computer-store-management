@@ -7,6 +7,27 @@ import { act, createElement } from 'react'
 let dom, server, createRoot, root, container, SalesPage, calls, client
 const customer = { id: '4', code: 'CUS-4', fullName: 'Customer Four' }
 const product = { id: '9', sku: 'SKU-9', name: 'Product Nine' }
+const completed = {
+  ...draftPlaceholder(),
+  status: 'COMPLETED',
+  items: [{
+    id: '12', productId: '9', sku: 'SKU-9', productName: 'Product Nine',
+    quantity: '2', unitPrice: '125', lineTotal: '250',
+  }],
+  totalAmount: '250',
+}
+const returnDraft = {
+  id: '21', returnNo: 'RT-ABC123', orderId: completed.id, orderNo: completed.orderNo,
+  status: 'DRAFT', reason: 'Unopened item', items: [], totalRefundAmount: '0',
+  createdBy: 'sales', confirmedBy: null, confirmedAt: null, cancelledBy: null, cancelledAt: null,
+  cancelReason: null, createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z',
+  allowedActions: ['RETURN_UPDATE', 'RETURN_CANCEL'],
+}
+const returnLine = {
+  id: '22', salesOrderItemId: '12', productId: '9', sku: 'SKU-9',
+  productName: 'Product Nine', soldQuantity: '2', previouslyReturnedQuantity: '0',
+  quantity: '1', restockQuantity: '1', unitRefundAmount: '125', lineRefundAmount: '125',
+}
 const draft = {
   id: '9007199254740993', orderNo: 'SAL-ABC123', status: 'DRAFT', customerId: null,
   customerName: null, notes: null, items: [], totalAmount: '0', createdBy: 'sales',
@@ -14,6 +35,17 @@ const draft = {
   completedBy: null, completedAt: null, cancelledBy: null, cancelledAt: null, cancelReason: null,
   updatedAt: '2026-12-01T10:00:00Z',
   allowedActions: ['SALE_CREATE', 'SALE_UPDATE', 'SALE_CONFIRM', 'SALE_CANCEL'],
+}
+
+function draftPlaceholder() {
+  return {
+    id: '9007199254740993', orderNo: 'SAL-ABC123', status: 'DRAFT', customerId: null,
+    customerName: null, notes: null, items: [], totalAmount: '0', createdBy: 'sales',
+    confirmedBy: null, confirmedAt: null, createdAt: '2026-12-01T10:00:00Z',
+    completedBy: null, completedAt: '2026-12-01T10:00:00Z', cancelledBy: null,
+    cancelledAt: null, cancelReason: null, updatedAt: '2026-12-01T10:00:00Z',
+    allowedActions: ['SALE_READ'],
+  }
 }
 
 before(async () => {
@@ -95,10 +127,11 @@ async function submit() {
   await act(async () => container.querySelector('dialog form').dispatchEvent(
     new window.Event('submit', { bubbles: true, cancelable: true })))
 }
-async function render(permissions) {
+async function render(permissions, returnsApi) {
   await act(async () => root.render(createElement(SalesPage, {
     permissions,
     client,
+    returnsApi,
     customersApi: { async list() { return { items: [customer] } } },
     productsApi: { async list() { return { items: [product] } } },
   })))
@@ -121,4 +154,84 @@ test('Sales Staff creates a walk-in draft, adds a product, and confirms stock-ou
   await click(button('Xác nhận bán và xuất kho'))
   assert.ok(calls.some(([kind, id]) => kind === 'confirm' && id === draft.id))
   assert.match(container.querySelector('[role="status"]').textContent, /Đã xác nhận đơn bán/)
+})
+
+test('Sales Staff creates a Return draft and adds a source line without confirmation access', async () => {
+  const returnCalls = []
+  client.list = async query => ({ items: [completed], page: query.page, size: 20,
+    totalElements: 1, totalPages: 1, allowedActions: [] })
+  client.detail = async () => completed
+  const returnsApi = {
+    async list() { return [] },
+    async create(orderId, values) {
+      returnCalls.push(['create', orderId, values])
+      return returnDraft
+    },
+    async update(orderId, returnId, values) {
+      returnCalls.push(['update', orderId, returnId, values])
+      return { ...returnDraft, reason: values.reason }
+    },
+    async addItem(orderId, returnId, values) {
+      returnCalls.push(['addItem', orderId, returnId, values])
+      return {
+        ...returnDraft,
+        items: [{
+          id: '22', salesOrderItemId: '12', productId: '9', sku: 'SKU-9',
+          productName: 'Product Nine', soldQuantity: '2', previouslyReturnedQuantity: '0',
+          quantity: values.quantity, restockQuantity: values.restockQuantity,
+          unitRefundAmount: '125', lineRefundAmount: '125',
+        }],
+        totalRefundAmount: '125',
+      }
+    },
+  }
+  await render(['SALE_READ', 'RETURN_READ', 'RETURN_CREATE', 'RETURN_UPDATE'], returnsApi)
+  await click(button('Chi tiết'))
+  await click(button('Phiếu trả hàng'))
+  await click(button('Tạo phiếu trả hàng'))
+  await change(container.querySelector('dialog textarea'), 'Unopened item')
+  await submit()
+  await click(button('Sửa lý do trả hàng'))
+  await change(container.querySelector('dialog textarea'), 'Still unopened')
+  await submit()
+  await click(button('Thêm dòng trả hàng'))
+  const selects = container.querySelectorAll('dialog select')
+  await change(selects[selects.length - 1], '12')
+  const inputs = container.querySelectorAll('dialog input')
+  await change(inputs[inputs.length - 2], '1')
+  await change(inputs[inputs.length - 1], '1')
+  await submit()
+
+  assert.deepEqual(returnCalls, [
+    ['create', completed.id, { reason: 'Unopened item' }],
+    ['update', completed.id, returnDraft.id, { reason: 'Still unopened' }],
+    ['addItem', completed.id, returnDraft.id, {
+      salesOrderItemId: '12', quantity: '1', restockQuantity: '1',
+    }],
+  ])
+  assert.equal(button('Xác nhận trả hàng'), undefined)
+})
+
+test('Manager can confirm a Return only when the server advertises the action', async () => {
+  const returnCalls = []
+  client.list = async query => ({ items: [completed], page: query.page, size: 20,
+    totalElements: 1, totalPages: 1, allowedActions: [] })
+  client.detail = async () => completed
+  const returnsApi = {
+    async list() { return [{ ...returnDraft, items: [returnLine], totalRefundAmount: '125',
+      allowedActions: ['RETURN_CONFIRM'] }] },
+    async confirm(orderId, returnId) {
+      returnCalls.push(['confirm', orderId, returnId])
+      return { ...returnDraft, status: 'CONFIRMED', allowedActions: [] }
+    },
+  }
+  await render(['SALE_READ', 'RETURN_READ', 'RETURN_CONFIRM'], returnsApi)
+  await click(button('Chi tiết'))
+  await click(button('Phiếu trả hàng'))
+  await click(button(returnDraft.returnNo))
+  await click(button('Xác nhận trả hàng'))
+
+  assert.deepEqual(returnCalls, [['confirm', completed.id, returnDraft.id]])
+  assert.ok([...container.querySelectorAll('[role="status"]')]
+    .some(element => /Đã xác nhận trả hàng/.test(element.textContent)))
 })

@@ -35,7 +35,9 @@ import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -71,10 +73,14 @@ class SecurityConfigTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.permissions").isEmpty());
 
         when(roles.resolveCurrent()).thenReturn(new ResolvedAccess(actor, Set.of(EmployeeRole.SALES_STAFF),
-                Set.of("CATEGORY_READ", "CUSTOMER_READ", "PERMISSION_READ", "SALE_CONFIRM", "SUPPLIER_UPDATE")));
+                Set.of("CATEGORY_READ", "CUSTOMER_READ", "PERMISSION_READ", "SALE_CONFIRM", "SUPPLIER_UPDATE",
+                        "RETURN_READ", "RETURN_CREATE", "RETURN_UPDATE", "RETURN_CANCEL", "RETURN_CONFIRM")));
         mvc.perform(get(path).with(user("fixture")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.permissions").value(contains("CATEGORY_READ", "CUSTOMER_READ")));
+                .andExpect(jsonPath("$.permissions")
+                        .value(contains("CATEGORY_READ", "CUSTOMER_READ", "SALE_CONFIRM",
+                                "RETURN_READ", "RETURN_CREATE", "RETURN_UPDATE", "RETURN_CANCEL")))
+                .andExpect(jsonPath("$.permissions").value(not(hasItem("RETURN_CONFIRM"))));
         when(roles.resolveCurrent()).thenReturn(new ResolvedAccess(actor, Set.of(EmployeeRole.WAREHOUSE_STAFF),
                 Set.of("INVENTORY_READ", "INVENTORY_LEDGER_READ")));
         mvc.perform(get(path).with(user("fixture")))
@@ -112,6 +118,27 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/sales-orders/1/cancel").with(user("fixture")).with(csrf()))
                 .andExpect(status().isOk()).andExpect(content().string("sales order transition fixture"));
+    }
+
+    @Test void salesReturnRoutesRequireAuthenticationAndCsrfForWrites() throws Exception {
+        String returns = "/api/v1/sales-orders/1/returns";
+        mvc.perform(get(returns)).andExpect(status().isUnauthorized());
+        mvc.perform(get(returns).with(user("fixture")))
+                .andExpect(status().isOk()).andExpect(content().string("sales return fixture"));
+        mvc.perform(get(returns + "/2").with(user("fixture")))
+                .andExpect(status().isOk()).andExpect(content().string("sales return fixture"));
+        for (String path : List.of(returns, returns + "/2/items", returns + "/2/cancel",
+                returns + "/2/confirm")) {
+            mvc.perform(post(path).with(user("fixture"))).andExpect(status().isForbidden());
+            mvc.perform(post(path).with(user("fixture")).with(csrf()))
+                    .andExpect(status().isOk()).andExpect(content().string("sales return write fixture"));
+        }
+        for (String path : List.of(returns + "/2", returns + "/2/items/3")) {
+            mvc.perform(put(path).with(user("fixture")).with(csrf()))
+                    .andExpect(status().isOk()).andExpect(content().string("sales return write fixture"));
+        }
+        mvc.perform(delete(returns + "/2/items/3").with(user("fixture")).with(csrf()))
+                .andExpect(status().isOk()).andExpect(content().string("sales return write fixture"));
     }
 
     @Test void staffRoutesAndCapabilityAreClosedByDefault() throws Exception {
@@ -290,6 +317,19 @@ class SecurityConfigTest {
         String create() { return "sales order create fixture"; }
         @PostMapping({"/api/v1/sales-orders/{id}/complete", "/api/v1/sales-orders/{id}/cancel"})
         String transition() { return "sales order transition fixture"; }
+        @GetMapping({"/api/v1/sales-orders/{orderId}/returns",
+                "/api/v1/sales-orders/{orderId}/returns/{returnId}"})
+        String returnRead() { return "sales return fixture"; }
+        @PostMapping({"/api/v1/sales-orders/{orderId}/returns",
+                "/api/v1/sales-orders/{orderId}/returns/{returnId}/items",
+                "/api/v1/sales-orders/{orderId}/returns/{returnId}/cancel",
+                "/api/v1/sales-orders/{orderId}/returns/{returnId}/confirm"})
+        String returnWrite() { return "sales return write fixture"; }
+        @PutMapping({"/api/v1/sales-orders/{orderId}/returns/{returnId}",
+                "/api/v1/sales-orders/{orderId}/returns/{returnId}/items/{itemId}"})
+        String returnUpdate() { return "sales return write fixture"; }
+        @DeleteMapping("/api/v1/sales-orders/{orderId}/returns/{returnId}/items/{itemId}")
+        String returnDelete() { return "sales return write fixture"; }
     }
 
     @RestController

@@ -35,9 +35,9 @@ public class PermissionPolicy {
     }
 
     public boolean hasRole(PermissionCode required, EmployeeRole role) {
-        var access = authorization.resolveWithPermission(required.code());
+        boolean granted = authorization.hasPermissionForRole(required.code(), role);
         requireEligible(required.code());
-        return access.roles().contains(role);
+        return granted;
     }
 
     /** Owners must be read from locked documents by a writer, never from request fields. */

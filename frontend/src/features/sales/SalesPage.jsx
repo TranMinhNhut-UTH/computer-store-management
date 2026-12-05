@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { customerClient } from '../../api/customers.js'
 import { productClient } from '../../api/products.js'
 import { salesClient } from '../../api/sales.js'
+import { salesReturnsClient } from '../../api/salesReturns.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { Card } from '../../components/ui/Card.jsx'
 import { EmptyState } from '../../components/ui/EmptyState.jsx'
@@ -14,6 +15,7 @@ import { TextInput } from '../../components/ui/TextInput.jsx'
 import { formatVietnameseDate } from '../../format/vietnameseDate.js'
 import { CategoryDialog } from '../categories/CategoryDialog.jsx'
 import '../categories/categories.css'
+import { SalesReturnsPanel } from './SalesReturnsPanel.jsx'
 import './sales.css'
 
 const labels = { DRAFT: 'Nháp', CONFIRMED: 'Đã xác nhận', COMPLETED: 'Đã hoàn tất', CANCELLED: 'Đã hủy' }
@@ -36,7 +38,7 @@ function errorText(error) {
 }
 
 export function SalesPage({ permissions = [], client = salesClient, customersApi = customerClient,
-  productsApi = productClient }) {
+  productsApi = productClient, returnsApi = salesReturnsClient }) {
   const [query, setQuery] = useState({ status: '', from: '', to: '', page: 0 })
   const [reload, setReload] = useState(0)
   const [list, setList] = useState(null)
@@ -277,6 +279,8 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
             </div>)}
           {record.status === 'DRAFT' && <p className="csm-muted">Giá bán được chốt lại theo giá sản phẩm hiện hành khi xác nhận.</p>}
         </div>
+        {record.status === 'COMPLETED' && permissions.includes('RETURN_READ')
+          && <SalesReturnsPanel order={record} permissions={permissions} client={returnsApi} />}
         {record.status === 'DRAFT' && actionAllowed('update') && <Button variant="secondary" onClick={() => {
           setFailure(null); setValues({ ...emptyForm, customerId: record.customerId ?? '', notes: record.notes ?? '' })
           setDialog({ action: 'edit' })

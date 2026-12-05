@@ -98,7 +98,17 @@ public class SecurityConfig {
                                     "/api/v1/sales-orders/{id}/items").authenticated()
                             .requestMatchers(HttpMethod.PUT, "/api/v1/sales-orders/{id}",
                                     "/api/v1/sales-orders/{id}/items/{itemId}").authenticated()
-                            .requestMatchers(HttpMethod.DELETE, "/api/v1/sales-orders/{id}/items/{itemId}").authenticated();
+                            .requestMatchers(HttpMethod.DELETE, "/api/v1/sales-orders/{id}/items/{itemId}").authenticated()
+                            .requestMatchers(HttpMethod.GET, "/api/v1/sales-orders/{orderId}/returns",
+                                    "/api/v1/sales-orders/{orderId}/returns/{returnId}").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/sales-orders/{orderId}/returns",
+                                    "/api/v1/sales-orders/{orderId}/returns/{returnId}/items",
+                                    "/api/v1/sales-orders/{orderId}/returns/{returnId}/cancel",
+                                    "/api/v1/sales-orders/{orderId}/returns/{returnId}/confirm").authenticated()
+                            .requestMatchers(HttpMethod.PUT, "/api/v1/sales-orders/{orderId}/returns/{returnId}",
+                                    "/api/v1/sales-orders/{orderId}/returns/{returnId}/items/{itemId}").authenticated()
+                            .requestMatchers(HttpMethod.DELETE,
+                                    "/api/v1/sales-orders/{orderId}/returns/{returnId}/items/{itemId}").authenticated();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/inventory/balances",
                                     "/api/v1/inventory/movements")
                             .authenticated();

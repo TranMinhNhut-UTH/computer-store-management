@@ -144,6 +144,14 @@ class PermissionPolicyMappingTest {
         denied(() -> policy.requirePermissionForRole(PermissionCode.ADJUSTMENT_REJECT, EmployeeRole.MANAGER));
     }
 
+    @Test
+    void missingRolePermissionIsFalseForCapabilityChecks() {
+        when(roles.getResultList()).thenReturn(List.of("SALES_STAFF"));
+        when(permissions.getResultList()).thenReturn(List.of("RETURN_READ", "RETURN_CREATE"));
+
+        assertFalse(policy.hasRole(PermissionCode.RETURN_CONFIRM, EmployeeRole.MANAGER));
+    }
+
     @Test void inactiveEmployeeReturns401BeforeAnyRoleOrPermissionQuery() {
         when(user.getActive()).thenReturn(false);
         var error = assertThrows(BusinessException.class,

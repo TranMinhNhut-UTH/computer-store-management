@@ -269,8 +269,179 @@ class SalesWorkflowIT {
                 assertEquals("150", refundTotal(db, raceOrder));
                 assertEquals(1, reversals(db, raceOrder));
                 assertEquals(List.of("1:4", "2:8"), balances(db));
+
+                exerciseReturnWorkflow(db, sales, otherSales, manager, port);
             }
         }
+    }
+
+    private static void exerciseReturnWorkflow(JdbcTemplate db, Session sales, Session otherSales,
+            Session manager, int port) throws Exception {
+        String orderId = expect(201, sales.write("POST", BASE, Map.of())).get("id").asString();
+        sales.write("POST", BASE + "/" + orderId + "/items", item("1", "1"));
+        expect(200, sales.write("POST", BASE + "/" + orderId + "/confirm", null));
+        seedPayment(db, orderId, "150");
+        expect(200, manager.write("POST", BASE + "/" + orderId + "/complete", null));
+
+        String returnsPath = BASE + "/" + orderId + "/returns";
+        expect(403, otherSales.read(returnsPath));
+        expect(200, sales.read(returnsPath));
+        var saleOrder = expect(200, sales.read(BASE + "/" + orderId));
+        String orderItemId = saleOrder.get("items").get(0).get("id").asString();
+        var draft = expect(201, sales.write("POST", returnsPath, Map.of("reason", "Unopened item")));
+        assertTrue(java.util.stream.StreamSupport.stream(draft.get("allowedActions").spliterator(), false)
+                .anyMatch(action -> "RETURN_UPDATE".equals(action.asText())));
+        assertFalse(java.util.stream.StreamSupport.stream(draft.get("allowedActions").spliterator(), false)
+                .anyMatch(action -> "RETURN_CONFIRM".equals(action.asText())));
+        String returnId = draft.get("id").asString();
+        var managerReturn = expect(200, manager.read(returnsPath + "/" + returnId));
+        assertTrue(java.util.stream.StreamSupport.stream(managerReturn.get("allowedActions").spliterator(), false)
+                .anyMatch(action -> "RETURN_CONFIRM".equals(action.asText())));
+        expect(403, sales.write("POST", returnsPath + "/" + returnId + "/confirm", null));
+
+        var added = expect(200, sales.write("POST", returnsPath + "/" + returnId + "/items",
+                Map.of("salesOrderItemId", orderItemId, "quantity", "1", "restockQuantity", "1")));
+        assertEquals("150", added.get("totalRefundAmount").asString());
+        expect(409, sales.write("POST", returnsPath + "/" + returnId + "/items",
+                Map.of("salesOrderItemId", orderItemId, "quantity", "1", "restockQuantity", "1")));
+        expect(403, otherSales.write("POST", returnsPath + "/" + returnId + "/cancel",
+                Map.of("reason", "not the creator")));
+
+        db.execute("""
+                CREATE TRIGGER reject_return_in BEFORE INSERT ON inventory_transaction
+                FOR EACH ROW BEGIN
+                  IF NEW.transaction_type = 'RETURN_IN' THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'disposable return movement failure';
+                  END IF;
+                END
+                """);
+        try {
+            expect(500, manager.write("POST", returnsPath + "/" + returnId + "/confirm", null));
+        } finally {
+            db.execute("DROP TRIGGER reject_return_in");
+        }
+        assertEquals("DRAFT", returnStatus(db, returnId));
+        assertEquals(0, returnRefunds(db, returnId));
+        assertEquals(List.of("1:3", "2:8"), balances(db));
+        assertEquals(0, returnMovements(db, returnId));
+
+        var confirmed = expect(200, manager.write("POST", returnsPath + "/" + returnId + "/confirm", null));
+        assertEquals("CONFIRMED", confirmed.get("status").asString());
+        assertEquals("sales.manager", confirmed.get("confirmedBy").asString());
+        assertFalse(confirmed.get("confirmedAt").isNull());
+        assertEquals(1, returnRefunds(db, returnId));
+        assertEquals("150", returnRefundTotal(db, returnId));
+        assertEquals(List.of("1:4", "2:8"), balances(db));
+        assertEquals(1, returnMovements(db, returnId));
+        expect(409, manager.write("POST", returnsPath + "/" + returnId + "/confirm", null));
+
+        String expiredOrder = expect(201, sales.write("POST", BASE, Map.of())).get("id").asString();
+        sales.write("POST", BASE + "/" + expiredOrder + "/items", item("1", "1"));
+        expect(200, sales.write("POST", BASE + "/" + expiredOrder + "/confirm", null));
+        seedPayment(db, expiredOrder, "150");
+        expect(200, manager.write("POST", BASE + "/" + expiredOrder + "/complete", null));
+        db.update("UPDATE sales_order SET completed_at=UTC_TIMESTAMP(6)-INTERVAL 8 DAY WHERE id=?",
+                Long.valueOf(expiredOrder));
+        expect(409, sales.write("POST", BASE + "/" + expiredOrder + "/returns",
+                Map.of("reason", "outside return window")));
+
+        var secondManager = new Session(port);
+        secondManager.login("sales.manager");
+        String concurrentOrder = expect(201, sales.write("POST", BASE, Map.of())).get("id").asString();
+        sales.write("POST", BASE + "/" + concurrentOrder + "/items", item("1", "1"));
+        expect(200, sales.write("POST", BASE + "/" + concurrentOrder + "/confirm", null));
+        seedPayment(db, concurrentOrder, "150");
+        expect(200, manager.write("POST", BASE + "/" + concurrentOrder + "/complete", null));
+        var source = expect(200, sales.read(BASE + "/" + concurrentOrder)).get("items").get(0);
+        String concurrentReturn = expect(201, sales.write("POST",
+                BASE + "/" + concurrentOrder + "/returns", Map.of("reason", "Concurrent confirmation")))
+                .get("id").asString();
+        sales.write("POST", BASE + "/" + concurrentOrder + "/returns/" + concurrentReturn + "/items",
+                Map.of("salesOrderItemId", source.get("id").asString(), "quantity", "1",
+                        "restockQuantity", "1"));
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> confirmReturnAtSameTime(manager, concurrentOrder,
+                    concurrentReturn, ready, start));
+            var second = pool.submit(() -> confirmReturnAtSameTime(secondManager, concurrentOrder,
+                    concurrentReturn, ready, start));
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            assertEquals(List.of(200, 409), List.of(first.get(20, TimeUnit.SECONDS),
+                    second.get(20, TimeUnit.SECONDS)).stream().sorted().toList());
+        }
+        assertEquals(1, returnRefunds(db, concurrentReturn));
+        assertEquals(1, returnMovements(db, concurrentReturn));
+
+        exerciseReturnReservationAndZeroValue(db, sales, manager);
+    }
+
+    private static void exerciseReturnReservationAndZeroValue(JdbcTemplate db, Session sales,
+            Session manager) throws Exception {
+        String reservedOrder = expect(201, sales.write("POST", BASE, Map.of())).get("id").asString();
+        sales.write("POST", BASE + "/" + reservedOrder + "/items", item("1", "2"));
+        expect(200, sales.write("POST", BASE + "/" + reservedOrder + "/confirm", null));
+        seedPayment(db, reservedOrder, "300");
+        expect(200, manager.write("POST", BASE + "/" + reservedOrder + "/complete", null));
+        String sourceId = expect(200, sales.read(BASE + "/" + reservedOrder))
+                .get("items").get(0).get("id").asString();
+        String returnsPath = BASE + "/" + reservedOrder + "/returns";
+        String first = expect(201, sales.write("POST", returnsPath, Map.of("reason", "Reserve one")))
+                .get("id").asString();
+        String second = expect(201, sales.write("POST", returnsPath, Map.of("reason", "Reserve two")))
+                .get("id").asString();
+        String third = expect(201, sales.write("POST", returnsPath, Map.of("reason", "Wait for release")))
+                .get("id").asString();
+        expect(200, sales.write("POST", returnsPath + "/" + first + "/items",
+                Map.of("salesOrderItemId", sourceId, "quantity", "1", "restockQuantity", "0")));
+        expect(200, sales.write("POST", returnsPath + "/" + second + "/items",
+                Map.of("salesOrderItemId", sourceId, "quantity", "1", "restockQuantity", "0")));
+        expect(409, sales.write("POST", returnsPath + "/" + third + "/items",
+                Map.of("salesOrderItemId", sourceId, "quantity", "1", "restockQuantity", "0")));
+        expect(200, sales.write("POST", returnsPath + "/" + first + "/cancel",
+                Map.of("reason", "Reservation released")));
+        expect(200, sales.write("POST", returnsPath + "/" + third + "/items",
+                Map.of("salesOrderItemId", sourceId, "quantity", "1", "restockQuantity", "0")));
+        expect(200, sales.write("POST", returnsPath + "/" + second + "/cancel",
+                Map.of("reason", "Reservation released")));
+        expect(200, sales.write("POST", returnsPath + "/" + third + "/cancel",
+                Map.of("reason", "Reservation released")));
+
+        String zeroOrder = expect(201, sales.write("POST", BASE, Map.of())).get("id").asString();
+        sales.write("POST", BASE + "/" + zeroOrder + "/items", item("1", "1"));
+        expect(200, sales.write("POST", BASE + "/" + zeroOrder + "/confirm", null));
+        db.update("UPDATE sales_order_item SET unit_price=0 WHERE order_id=?", Long.valueOf(zeroOrder));
+        db.update("UPDATE sales_order SET total_amount=0 WHERE id=?", Long.valueOf(zeroOrder));
+        expect(200, manager.write("POST", BASE + "/" + zeroOrder + "/complete", null));
+        String zeroReturnPath = BASE + "/" + zeroOrder + "/returns";
+        String zeroReturn = expect(201, sales.write("POST", zeroReturnPath, Map.of("reason", "No-value item")))
+                .get("id").asString();
+        var zeroLine = expect(200, sales.write("POST", zeroReturnPath + "/" + zeroReturn + "/items",
+                Map.of("salesOrderItemId", expect(200, sales.read(BASE + "/" + zeroOrder))
+                        .get("items").get(0).get("id").asString(),
+                        "quantity", "1", "restockQuantity", "0")));
+        assertEquals("0", zeroLine.get("totalRefundAmount").asString());
+
+        db.update("""
+                DELETE rp FROM role_permission rp JOIN app_role r ON r.id=rp.role_id
+                JOIN permission p ON p.id=rp.permission_id
+                WHERE r.code='MANAGER' AND p.code='REFUND_CREATE'
+                """);
+        var before = balances(db);
+        var confirmed = expect(200, manager.write("POST", zeroReturnPath + "/" + zeroReturn + "/confirm", null));
+        assertEquals("CONFIRMED", confirmed.get("status").asString());
+        assertEquals(0, returnRefunds(db, zeroReturn));
+        assertEquals(0, returnMovements(db, zeroReturn));
+        assertEquals(before, balances(db));
+    }
+
+    private static int confirmReturnAtSameTime(Session session, String orderId, String returnId,
+            CountDownLatch ready, CountDownLatch start) throws Exception {
+        ready.countDown();
+        if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Concurrent return did not start.");
+        return session.write("POST", BASE + "/" + orderId + "/returns/" + returnId + "/confirm", null)
+                .statusCode();
     }
 
     private DisposableMysql database() throws Exception {
@@ -288,23 +459,39 @@ class SalesWorkflowIT {
         fixture(db, "sales.admin", "ADMIN");
         fixture(db, "sales.warehouse", "WAREHOUSE_STAFF");
         for (String code : List.of("SALE_READ", "SALE_CREATE", "SALE_UPDATE", "SALE_CONFIRM", "SALE_COMPLETE",
-                "SALE_CANCEL")) {
+                "SALE_CANCEL", "RETURN_READ", "RETURN_CREATE", "RETURN_UPDATE", "RETURN_CANCEL")) {
             db.update("INSERT INTO permission (code,name,created_at,updated_at) VALUES (?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
                     code, code);
             db.update("INSERT INTO role_permission (role_id,permission_id,created_at) "
                     + "SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r CROSS JOIN permission p "
-                    + "WHERE r.code='SALES_STAFF' AND p.code=?", code);
+                    + "WHERE r.code IN ('SALES_STAFF','MANAGER') AND p.code=?", code);
         }
-        for (String code : List.of("SALE_COMPLETE", "SALE_CANCEL")) {
-            db.update("INSERT INTO role_permission (role_id,permission_id,created_at) "
-                    + "SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r CROSS JOIN permission p "
-                    + "WHERE r.code='MANAGER' AND p.code=?", code);
-        }
+        db.update("INSERT INTO permission (code,name,created_at,updated_at) "
+                + "VALUES ('RETURN_CONFIRM','RETURN_CONFIRM',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
         db.update("INSERT INTO role_permission (role_id,permission_id,created_at) "
                 + "SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r CROSS JOIN permission p "
-                + "WHERE r.code='MANAGER' AND p.code='SALE_READ'");
+                + "WHERE r.code='MANAGER' AND p.code='RETURN_CONFIRM'");
+        db.update("""
+                INSERT INTO permission (code,name,description,created_at,updated_at)
+                SELECT 'PRODUCT_READ','Read Product','View product details and list',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+                WHERE NOT EXISTS (SELECT 1 FROM permission WHERE code='PRODUCT_READ')
+                """);
+        db.update("INSERT INTO role_permission (role_id,permission_id,created_at) "
+                + "SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r CROSS JOIN permission p "
+                + "WHERE r.code='SALES_STAFF' AND p.code='PRODUCT_READ'");
+        db.update("""
+                INSERT INTO permission (code,name,description,created_at,updated_at)
+                SELECT 'CUSTOMER_READ','CUSTOMER_READ',NULL,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+                WHERE NOT EXISTS (SELECT 1 FROM permission WHERE code='CUSTOMER_READ')
+                """);
+        db.update("INSERT INTO role_permission (role_id,permission_id,created_at) "
+                + "SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r CROSS JOIN permission p "
+                + "WHERE r.code IN ('SALES_STAFF','MANAGER') AND p.code='CUSTOMER_READ'");
         db.update("INSERT INTO permission (code,name,created_at,updated_at) "
                 + "VALUES ('REFUND_CREATE','REFUND_CREATE',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+        db.update("INSERT INTO role_permission (role_id,permission_id,created_at) "
+                + "SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r CROSS JOIN permission p "
+                + "WHERE r.code='MANAGER' AND p.code='REFUND_CREATE'");
         db.update("INSERT INTO category (id,code,name,is_active,created_at,updated_at) "
                 + "VALUES (1,'SALES_FIXTURE','Sales fixture',TRUE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
         db.update("INSERT INTO product (id,sku,name,category_id,selling_price,min_stock_level,is_active,created_at,updated_at) VALUES "
@@ -394,6 +581,28 @@ class SalesWorkflowIT {
                 JOIN payment payment ON payment.id=refund.payment_id
                 WHERE payment.order_id=? AND refund.return_id IS NULL
                 """, Long.class, Long.valueOf(orderId));
+    }
+
+    private static String returnStatus(JdbcTemplate db, String returnId) {
+        return db.queryForObject("SELECT status FROM sales_return WHERE id=?", String.class, Long.valueOf(returnId));
+    }
+
+    private static long returnRefunds(JdbcTemplate db, String returnId) {
+        return db.queryForObject("SELECT COUNT(*) FROM payment_refund WHERE return_id=?",
+                Long.class, Long.valueOf(returnId));
+    }
+
+    private static String returnRefundTotal(JdbcTemplate db, String returnId) {
+        return db.queryForObject("SELECT CAST(SUM(amount) AS CHAR) FROM payment_refund WHERE return_id=?",
+                String.class, Long.valueOf(returnId));
+    }
+
+    private static long returnMovements(JdbcTemplate db, String returnId) {
+        return db.queryForObject("""
+                SELECT COUNT(*) FROM inventory_transaction t
+                JOIN sales_return_item i ON i.id=t.sales_return_item_id
+                WHERE i.return_id=?
+                """, Long.class, Long.valueOf(returnId));
     }
 
     private static String refundTotal(JdbcTemplate db, String orderId) {
