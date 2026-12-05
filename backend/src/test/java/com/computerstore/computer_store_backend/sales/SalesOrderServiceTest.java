@@ -170,6 +170,28 @@ class SalesOrderServiceTest {
         assertEquals(time.now(), order.getCancelledAt());
         assertSame(user, order.getCancelledBy());
         assertEquals("CANCELLED", result.status());
+        verify(permissions).requireSalesDocumentScope("SALE_CANCEL", 42L);
+        verifyNoInteractions(refunds, inventoryTransactions, inventoryOperations);
+    }
+
+    @Test
+    void managerCanCancelAnotherUsersDraftThroughApprovedDocumentScope() {
+        SalesOrder order = order();
+        CurrentActor managerActor = new CurrentActor(43L, "manager.fixture");
+        AppUser manager = user(43L, "manager.fixture");
+        when(permissions.requirePermission("SALE_CANCEL")).thenReturn(managerActor);
+        when(users.getReferenceById(43L)).thenReturn(manager);
+        when(entities.getReference(SalesOrder.class, 1L)).thenReturn(order);
+        when(orders.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(orders.saveAndFlush(order)).thenReturn(order);
+        when(items.findAllByOrder_IdOrderByProduct_IdAscIdAsc(1L)).thenReturn(List.of());
+
+        var result = service.cancel("1", new SalesOrderRequests.Cancel("manager exception handling"));
+
+        assertEquals("CANCELLED", result.status());
+        assertSame(manager, order.getCancelledBy());
+        verify(permissions).requireSalesDocumentScope("SALE_CANCEL", 42L);
+        verify(permissions, never()).availableActions(any(PermissionCode.class), any(PermissionCode[].class));
         verifyNoInteractions(refunds, inventoryTransactions, inventoryOperations);
     }
 
@@ -197,6 +219,7 @@ class SalesOrderServiceTest {
         assertEquals(SalesOrderStatus.CANCELLED, order.getStatus());
         assertEquals(time.now(), order.getCancelledAt());
         assertEquals("customer changed mind", order.getCancelReason());
+        verify(permissions).requireSalesDocumentScope("SALE_CANCEL", 42L);
         verify(refunds).refundForCancellation(1L, "customer changed mind");
         verify(inventoryOperations).applySaleCancel(saleOut, "customer changed mind", actor, time.now());
         assertEquals("CANCELLED", result.status());
@@ -219,9 +242,40 @@ class SalesOrderServiceTest {
         assertEquals(time.now(), order.getCompletedAt());
         assertSame(user, order.getCompletedBy());
         assertEquals("COMPLETED", result.status());
+        verify(permissions).requireSalesDocumentScope("SALE_COMPLETE", 42L);
         verifyNoInteractions(refunds, inventoryTransactions, inventoryOperations);
         assertEquals(ErrorCode.BUSINESS_CONFLICT, assertThrows(BusinessException.class,
                 () -> service.cancel("1", new SalesOrderRequests.Cancel("too late"))).code());
+    }
+
+    @Test
+    void completeUsesReadCommittedTransactionIsolation() throws Exception {
+        var transaction = SalesOrderService.class.getMethod("complete", String.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+
+        assertNotNull(transaction);
+        assertEquals(org.springframework.transaction.annotation.Isolation.READ_COMMITTED, transaction.isolation());
+    }
+
+    @Test
+    void managerCanCompleteAnotherUsersOrderThroughApprovedDocumentScope() {
+        SalesOrder order = order();
+        order.setStatus(SalesOrderStatus.CONFIRMED);
+        CurrentActor managerActor = new CurrentActor(43L, "manager.fixture");
+        AppUser manager = user(43L, "manager.fixture");
+        when(permissions.requirePermission("SALE_COMPLETE")).thenReturn(managerActor);
+        when(users.getReferenceById(43L)).thenReturn(manager);
+        when(entities.getReference(SalesOrder.class, 1L)).thenReturn(order);
+        when(orders.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(orders.saveAndFlush(order)).thenReturn(order);
+        when(items.findAllByOrder_IdOrderByProduct_IdAscIdAsc(1L)).thenReturn(List.of());
+
+        var result = service.complete("1");
+
+        assertEquals("COMPLETED", result.status());
+        assertSame(manager, order.getCompletedBy());
+        verify(permissions).requireSalesDocumentScope("SALE_COMPLETE", 42L);
+        verify(permissions, never()).availableActions(any(PermissionCode.class), any(PermissionCode[].class));
     }
 
     private SalesOrder order() {
@@ -232,6 +286,13 @@ class SalesOrderServiceTest {
         row.setTotalAmount(BigDecimal.ZERO);
         row.setCreatedAt(time.now());
         row.setUpdatedAt(time.now());
+        return row;
+    }
+
+    private static AppUser user(long id, String username) {
+        AppUser row = BeanUtils.instantiateClass(AppUser.class);
+        ReflectionTestUtils.setField(row, "id", id);
+        row.setUsername(username);
         return row;
     }
 

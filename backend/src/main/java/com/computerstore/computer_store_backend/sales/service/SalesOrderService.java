@@ -4,6 +4,7 @@ import com.computerstore.computer_store_backend.catalog.entity.Product;
 import com.computerstore.computer_store_backend.catalog.repository.ProductRepository;
 import com.computerstore.computer_store_backend.identity.authorization.CurrentActor;
 import com.computerstore.computer_store_backend.identity.authorization.CurrentActorService;
+import com.computerstore.computer_store_backend.identity.authorization.EmployeeRole;
 import com.computerstore.computer_store_backend.identity.authorization.PermissionCode;
 import com.computerstore.computer_store_backend.identity.authorization.PermissionPolicy;
 import com.computerstore.computer_store_backend.identity.repository.AppUserRepository;
@@ -89,16 +90,19 @@ public class SalesOrderService {
         if (from != null && to != null && !from.isBefore(to)) throw invalid();
         CurrentActor actor = actors.requireActor();
         var pagination = ListPagination.request(page, size, "createdAt", SalesOrderService::invalid);
-        var result = orders.searchOwn(actor.userId(), status(status), from, to, pagination);
+        var parsedStatus = status(status);
+        var result = permissions.hasRole(SALE_READ, EmployeeRole.MANAGER)
+                ? orders.searchAll(parsedStatus, from, to, pagination)
+                : orders.searchOwn(actor.userId(), parsedStatus, from, to, pagination);
         return new SalesOrderResponses.Page(result.getContent().stream().map(SalesOrderService::summary).toList(),
                 result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages(), actions);
     }
 
     public SalesOrderResponses.Detail detail(String id) {
-        var actor = permissions.requirePermission(SALE_READ.code());
+        permissions.requirePermission(SALE_READ.code());
         long orderId = id(id);
         SalesOrder order = orders.findById(orderId).orElseThrow(SalesOrderService::notFound);
-        requireOwnOrder(order, actor.userId());
+        permissions.requireSalesDocumentScope(SALE_READ.code(), order.getCreatedBy().getId());
         return detail(order, items.findAllByOrder_IdOrderByProduct_IdAscIdAsc(orderId));
     }
 
@@ -238,7 +242,7 @@ public class SalesOrderService {
 
         long orderId = id(id);
         SalesOrder order = locked(orderId);
-        requireOwnOrder(order, actor.userId());
+        permissions.requireSalesDocumentScope(SALE_CANCEL.code(), order.getCreatedBy().getId());
         if (order.getStatus() == COMPLETED || order.getStatus() == CANCELLED) {
             throw conflict("A completed or cancelled sales order cannot be cancelled.");
         }
@@ -272,15 +276,15 @@ public class SalesOrderService {
         order.setCancelReason(reason);
         order.setUpdatedAt(now);
         orders.saveAndFlush(order);
-        return detail(order, items.findAllByOrder_IdOrderByProduct_IdAscIdAsc(orderId));
+        return detail(order, items.findAllByOrder_IdOrderByProduct_IdAscIdAsc(orderId), List.of());
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public SalesOrderResponses.Detail complete(String id) {
         CurrentActor actor = permissions.requirePermission(SALE_COMPLETE.code());
         long orderId = id(id);
         SalesOrder order = locked(orderId);
-        requireOwnOrder(order, actor.userId());
+        permissions.requireSalesDocumentScope(SALE_COMPLETE.code(), order.getCreatedBy().getId());
         if (order.getStatus() != CONFIRMED) {
             throw conflict("Only a confirmed sales order can be completed at handover.");
         }
@@ -290,7 +294,7 @@ public class SalesOrderService {
         order.setCompletedAt(now);
         order.setUpdatedAt(now);
         orders.saveAndFlush(order);
-        return detail(order, items.findAllByOrder_IdOrderByProduct_IdAscIdAsc(orderId));
+        return detail(order, items.findAllByOrder_IdOrderByProduct_IdAscIdAsc(orderId), List.of());
     }
 
     private Customer activeCustomer(Long customerId) {
@@ -343,16 +347,19 @@ public class SalesOrderService {
     }
 
     private SalesOrderResponses.Detail detail(SalesOrder order, List<SalesOrderItem> orderItems) {
-        List<String> available = permissions.availableActions(SALE_READ, ACTIONS.toArray(PermissionCode[]::new));
         List<String> actions = switch (order.getStatus()) {
-            case DRAFT -> available.stream().filter(action -> !SALE_COMPLETE.code().equals(action)).toList();
-            case CONFIRMED -> {
-                boolean canRefund = !permissions.availableActions(SALE_READ, REFUND_CREATE).isEmpty();
-                yield available.stream().filter(action -> SALE_COMPLETE.code().equals(action)
-                        || (SALE_CANCEL.code().equals(action) && canRefund)).toList();
-            }
+            case DRAFT -> permissions.availableActions(SALE_READ, ACTIONS.toArray(PermissionCode[]::new)).stream()
+                    .filter(action -> !SALE_COMPLETE.code().equals(action)).toList();
+            case CONFIRMED -> permissions.availableActions(SALE_READ, ACTIONS.toArray(PermissionCode[]::new)).stream()
+                    .filter(action -> SALE_COMPLETE.code().equals(action) || SALE_CANCEL.code().equals(action))
+                    .toList();
             case COMPLETED, CANCELLED -> List.of();
         };
+        return detail(order, orderItems, actions);
+    }
+
+    private SalesOrderResponses.Detail detail(SalesOrder order, List<SalesOrderItem> orderItems,
+            List<String> actions) {
         Customer customer = order.getCustomer();
         return new SalesOrderResponses.Detail(order.getId().toString(), order.getOrderNo(), order.getStatus().name(),
                 customer == null ? null : customer.getId().toString(), customer == null ? null : customer.getFullName(),

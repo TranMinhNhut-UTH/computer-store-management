@@ -31,14 +31,14 @@ public final class SalesPolicyMigrationRunner {
                             "classpath:operations/salespolicy/v1")
                     .javaMigrations(new V2__register_category_permissions(), new V3__grant_category_permissions(),
                             new V4__register_product_permissions(), new V5__grant_product_permissions())
-                    .target("17").createSchemas(false).baselineOnMigrate(false).outOfOrder(false)
+                    .target("18").createSchemas(false).baselineOnMigrate(false).outOfOrder(false)
                     .cleanDisabled(true).validateOnMigrate(true).placeholderReplacement(false).load();
             verifyHistory(flyway, false);
             var result = flyway.migrate();
-            require(result.success && result.migrationsExecuted == 2);
+            require(result.success && result.migrationsExecuted == 3);
             verifyHistory(flyway, true);
             flyway.validate();
-            System.out.println("PASS: V16/V17 applied and validated. Verify grants before enabling callers.");
+            System.out.println("PASS: V16/V17/V18 applied and validated. Verify grants before enabling callers.");
         } catch (Exception failure) {
             System.err.println("Sales policy rollout stopped. Inspect target, history and grants before any retry.");
             System.exit(1);
@@ -53,7 +53,7 @@ public final class SalesPolicyMigrationRunner {
 
     private static void verifyHistory(Flyway flyway, boolean applied) {
         var rows = flyway.info().all();
-        require(rows.length == 17);
+        require(rows.length == 18);
         for (int i = 0; i < rows.length; i++) {
             var row = rows[i];
             boolean success = i < 15 || applied;

@@ -1,6 +1,6 @@
 # Permission Matrix V1 — Authorization Part 3B-1
 
-**APPROVED 05/12/2026 — Sales/Payment/Return/Refund:** [Decision và TV2 handoff](sales-return-authorization.md) thay thế D05/D06/D09/D10/D12 cũ trong đúng phạm vi đã nêu. **A = APPROVED** cho 9 mã ở §4.6; không khẳng định grants đã được rollout trên môi trường đích. Các quyền đọc khác và module khác giữ nguyên. V14/V15 lịch sử không đổi; V16/V17 là rollout mới, startup vẫn disabled. Các giả định cũ bên dưới chỉ là lịch sử khi mâu thuẫn policy này. `ADJUSTMENT_REJECT/CANCEL` giữ quyết định release riêng đã có.
+**APPROVED 05/12/2026 — Sales/Payment/Return/Refund:** [Decision và TV2 handoff](sales-return-authorization.md) thay thế D05/D06/D09/D10/D12 cũ trong đúng phạm vi đã nêu. **A = APPROVED** cho 9 mã ghi nghiệp vụ ở §4.6; không khẳng định grants đã được rollout trên môi trường đích. **SALE_READ scope được duyệt 06/12/2026:** SALES_STAFF đọc đơn mình lập; MANAGER đọc/tìm mọi đơn để giám sát và xử lý ngoại lệ; ADMIN/WAREHOUSE_STAFF không có quyền này. Không đổi quyền đọc module khác. V14/V15 lịch sử không đổi; V16–V18 là rollout mới, startup vẫn disabled. Các giả định cũ bên dưới chỉ là lịch sử khi mâu thuẫn policy hiện hành. `ADJUSTMENT_REJECT/CANCEL` giữ quyết định release riêng đã có.
 
 **Quyết định riêng Category V1 — theo yêu cầu Category Integration tại ce5019d:** chọn MANAGER → CATEGORY_READ/CREATE/UPDATE/DEACTIVATE; SALES_STAFF và WAREHOUSE_STAFF → CATEGORY_READ; không thêm quyền Category cho ADMIN. Đây là policy được chọn cho đúng slice Category, thay trạng thái đề xuất của bốn dòng Category trong snapshot bên dưới; không approve các phần khác của matrix, không đổi 60 codes/9 PROVISIONAL_DENY, không phải phê duyệt thực thi DB. Source chuẩn bị exact manifest: CategoryPermissionRollout; chưa có runtime grants.
 
@@ -132,7 +132,7 @@ Không có INVENTORY_CREATE/UPDATE/DELETE hoặc INVENTORY_ADJUST kiểu set s�
 
 | Permission | Hành động | ADMIN | MANAGER | SALES_STAFF | WAREHOUSE_STAFF | Căn cứ / điều kiện |
 |---|---|---|---|---|---|---|
-| SALE_READ | READ/tìm lịch sử đơn | — | P | P | — | FR-ORD-14, requirements mục 5; D10/D12. |
+| SALE_READ | READ/tìm lịch sử đơn | — | A | A | — | Sales Staff own-order; Manager cross-order để giám sát/ngoại lệ, duyệt 06/12/2026. |
 | SALE_CREATE | CREATE DRAFT | — | — | P | — | FR-ORD-01/03; G4. |
 | SALE_UPDATE | UPDATE dòng/thông tin DRAFT | — | — | P | — | FR-ORD-02/03; không tự đặt đơn giá/total/status từ client. |
 | SALE_CONFIRM | CONFIRM và Stock Out | — | — | P | — | FR-ORD-04–09/13; G4. |

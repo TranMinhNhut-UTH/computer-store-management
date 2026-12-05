@@ -34,6 +34,12 @@ public class PermissionPolicy {
         return access.actor();
     }
 
+    public boolean hasRole(PermissionCode required, EmployeeRole role) {
+        var access = authorization.resolveWithPermission(required.code());
+        requireEligible(required.code());
+        return access.roles().contains(role);
+    }
+
     /** Owners must be read from locked documents by a writer, never from request fields. */
     public void requireSalesDocumentScope(String requiredCode, Long... ownerIds) {
         var access = authorization.resolveWithPermission(requiredCode);

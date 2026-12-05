@@ -22,4 +22,13 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long> {
                     + "and (:from is null or o.createdAt >= :from) and (:to is null or o.createdAt < :to)")
     Page<SalesOrder> searchOwn(@Param("actorId") long actorId, @Param("status") SalesOrderStatus status,
             @Param("from") LocalDateTime from, @Param("to") LocalDateTime to, Pageable pageable);
+
+    @Query(value = "select o from SalesOrder o left join fetch o.customer join fetch o.createdBy "
+            + "where (:status is null or o.status = :status) "
+            + "and (:from is null or o.createdAt >= :from) and (:to is null or o.createdAt < :to)",
+            countQuery = "select count(o) from SalesOrder o "
+                    + "where (:status is null or o.status = :status) "
+                    + "and (:from is null or o.createdAt >= :from) and (:to is null or o.createdAt < :to)")
+    Page<SalesOrder> searchAll(@Param("status") SalesOrderStatus status, @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to, Pageable pageable);
 }
