@@ -179,8 +179,8 @@ request('Session no longer authenticated', 'GET', '/api/v1/auth/me', 401)
 
 const pre = `
 const base=pm.environment.get('baseUrl');
-if(!new RegExp('^http://(127[.]0[.]0[.]1|localhost):[0-9]+$').test(base) || pm.environment.get('isolationAcknowledgement')!=='I_ACCEPT_ISOLATED_CSM_TEST_DB') throw new Error('Only explicitly acknowledged isolated local CSM is allowed');
-if(!pm.environment.get('testPassword')) throw new Error('Supply the demo-only password privately at runtime');
+if(!new RegExp('^http://(127[.]0[.]0[.]1|localhost):[0-9]+$').test(base) || pm.environment.get('isolationAcknowledgement')!=='I_ACCEPT_ISOLATED_CSM_TEST_DB') { pm.execution.skipRequest(); throw new Error('Only explicitly acknowledged isolated local CSM is allowed'); }
+if(!pm.environment.get('testPassword')) { pm.execution.skipRequest(); throw new Error('Supply the demo-only password privately at runtime'); }
 if(pm.info.requestName==='Reset session for repeatable run'){
  pm.collectionVariables.set('runId','API'+pm.variables.replaceIn('{{$guid}}').replace(/-/g,'').slice(0,12).toUpperCase());
  pm.collectionVariables.set('otherSalesUsername','api-'+pm.collectionVariables.get('runId').toLowerCase());
@@ -189,7 +189,7 @@ if(pm.info.requestName==='Reset session for repeatable run'){
 }
 if(!['GET','HEAD'].includes(pm.request.method) && !pm.info.requestName.includes('[no-csrf]')){
  pm.sendRequest(base+'/api/v1/auth/csrf',(error,response)=>{
-  if(error || response.code!==200) throw new Error('CSRF negotiation failed');
+  if(error || response.code!==200) { pm.execution.skipRequest(); throw new Error('CSRF negotiation failed'); }
   const csrf=response.json();
   pm.request.headers.upsert({key:csrf.headerName,value:pm.info.requestName.includes('[invalid-csrf]')?'invalid':csrf.token});
  });

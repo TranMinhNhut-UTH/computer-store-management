@@ -4,7 +4,7 @@
 
 ## Safety and credentials
 
-Never use computer_store_dev or production. The collection defaults to **deny**: `isolationAcknowledgement` and `testPassword` are empty. For Postman import the collection/environment, confirm that the configured loopback server uses an isolated DB, set `isolationAcknowledgement=I_ACCEPT_ISOLATED_CSM_TEST_DB`, and supply the demo-only password privately (Vault/local secret value, never export it). Keep all requests in collection order. Use `admin.demo`, `manager.demo`, `sales.demo`, `warehouse.demo` from the demo/CI bootstrap. No credentials are committed.
+Never use computer_store_dev or production. The collection skips requests on unsafe setup (three offline checks assert zero HTTP requests) and defaults to **deny**: `isolationAcknowledgement` and `testPassword` are empty. For Postman import the collection/environment, confirm that the configured loopback server uses an isolated DB, set `isolationAcknowledgement=I_ACCEPT_ISOLATED_CSM_TEST_DB`, and supply the demo-only password privately (Vault/local secret value, never export it). Keep all requests in collection order. Use `admin.demo`, `manager.demo`, `sales.demo`, `warehouse.demo` from the demo/CI bootstrap. No credentials are committed.
 
 Postman/Newman maintains session cookies. The collection negotiates a fresh XOR CSRF token before every mutation, including login/logout; no-CSRF and invalid-CSRF requests deliberately return 403. Successful login rotates the session/CSRF state. Initial logout accepts 204 if signed in or 401 if already anonymous; all business requests have exact expected statuses. Payment replay reuses the same Idempotency-Key; a new payment uses a different key.
 
