@@ -296,7 +296,7 @@ class SupplierPermissionRolloutIT {
             Path initLog = directory.resolve("initialize.log");
             Process init = launch(home, data, initLog, "--initialize-insecure");
             try {
-                assertTrue(init.waitFor(60, TimeUnit.SECONDS), "Disposable MySQL initialization timed out");
+                assertTrue(init.waitFor(120, TimeUnit.SECONDS), "Disposable MySQL initialization timed out");
                 assertEquals(0, init.exitValue(), () -> readLog(initLog));
             } finally {
                 if (init.isAlive()) init.destroyForcibly().waitFor(10, TimeUnit.SECONDS);

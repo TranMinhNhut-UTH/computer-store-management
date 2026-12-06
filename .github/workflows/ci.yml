@@ -40,7 +40,13 @@ jobs:
       - name: Maven package, all unit and real isolated MySQL integration tests
         working-directory: backend
         shell: pwsh
-        run: ./mvnw.cmd -B "-Dcsm.mysql.home=$env:CSM_MYSQL_HOME" '-Dtest=*Test,*Tests,*TestCase,*IT' package
+        run: |
+          # Keep native database files on the runner's job disk, not the user-profile C: temp directory.
+          $testTemp = Join-Path $env:RUNNER_TEMP 'csm-mysql-it'
+          New-Item -ItemType Directory -Path $testTemp -ErrorAction Stop | Out-Null
+          $env:TEMP = $testTemp
+          $env:TMP = $testTemp
+          ./mvnw.cmd -B "-Dcsm.mysql.home=$env:CSM_MYSQL_HOME" "-DargLine=-Djava.io.tmpdir=$testTemp" '-Dtest=*Test,*Tests,*TestCase,*IT' package
       - name: Upload backend reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -50,6 +56,8 @@ jobs:
             backend/target/surefire-reports/*.xml
             backend/target/surefire-reports/*.txt
             backend/target/failsafe-reports/*
+            ${{ runner.temp }}/csm-mysql-it/**/initialize.log
+            ${{ runner.temp }}/csm-mysql-it/**/server.log
           retention-days: 14
       - name: Internal input for API verification (not a release package)
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
