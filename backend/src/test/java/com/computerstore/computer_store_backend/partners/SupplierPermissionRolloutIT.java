@@ -296,7 +296,7 @@ class SupplierPermissionRolloutIT {
             Path initLog = directory.resolve("initialize.log");
             Process init = launch(home, data, initLog, "--initialize-insecure");
             try {
-                assertTrue(init.waitFor(60, TimeUnit.SECONDS), "Disposable MySQL initialization timed out");
+                assertTrue(init.waitFor(120, TimeUnit.SECONDS), "Disposable MySQL initialization timed out");
                 assertEquals(0, init.exitValue(), () -> readLog(initLog));
             } finally {
                 if (init.isAlive()) init.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
@@ -308,7 +308,7 @@ class SupplierPermissionRolloutIT {
             boolean ready = false;
             try {
                 var jdbc = new JdbcTemplate(mysql.dataSource(""));
-                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
                 while (mysql.process.isAlive() && System.nanoTime() < deadline) {
                     try {
                         mysql.verifyTarget(jdbc);
@@ -326,7 +326,8 @@ class SupplierPermissionRolloutIT {
             Path executable = home.resolve("bin/mysqld.exe");
             assertTrue(Files.isRegularFile(executable));
             var command = new ArrayList<>(List.of(executable.toString(), "--no-defaults", "--basedir=" + home,
-                    "--datadir=" + data, "--console"));
+                    "--datadir=" + data, "--console", "--no-monitor"));
+            // No RESTART monitor: waitFor must observe the server releasing its datadir.
             command.addAll(List.of(options));
             return new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         }

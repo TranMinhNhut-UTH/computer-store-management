@@ -1,5 +1,7 @@
 # Computer Store Management (CSM) V1
 
+[![CSM CI](https://github.com/TranMinhNhut-UTH/computer-store-management/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TranMinhNhut-UTH/computer-store-management/actions/workflows/ci.yml)
+
 CSM là ứng dụng web nội bộ dành cho cửa hàng linh kiện và phụ kiện máy tính. V1 hướng đến mô hình một cửa hàng, một kho, với danh mục, đối tác, tài khoản nhân viên và báo cáo hỗ trợ các luồng nhập hàng, tồn kho và bán hàng.
 
 ## Công nghệ và kiến trúc
@@ -91,6 +93,15 @@ Mở <http://localhost:5173> để đăng nhập. Kiểm tra backend tại <http
 | [`docs/`](docs/) | Yêu cầu, thiết kế, hợp đồng API, runbook và tracker. |
 
 Tài liệu chính gồm [phạm vi V1](docs/project-scope.md), [yêu cầu](docs/requirements.md), [thiết kế dữ liệu](docs/database-design.md), [quy ước backend](docs/backend-conventions.md) và [design system frontend](docs/frontend-design-system.md).
+
+## CI, API acceptance và artifacts
+
+- [Postman/Newman](postman/README.md): import collection/environment không chứa secrets; chỉ chạy mutation suite trên demo/test đã xác minh cô lập. Runner tạo CLI/JSON/JUnit reports đã loại password/cookies/CSRF. Không dùng raw Newman JSON làm artifact.
+- Push `main`, PR vào `main` hoặc `workflow_dispatch` chạy [CSM CI](.github/workflows/ci.yml). Backend Windows/JDK 21 chạy toàn bộ unit + native disposable MySQL IT, không bỏ IT vì launcher named pipe. Frontend Linux/Node 24.20.0 dùng Vitest điều phối **toàn bộ suite node:test hiện có**, xuất cả JUnit Vitest và JUnit từng test, rồi build production.
+- API job Linux dùng MySQL 8.0.46 service riêng và bootstrap có target guard/actual grants, chạy Newman với tài khoản/password ngẫu nhiên. History trung thực V1/V12–V18, không sửa/bypass V2–V11. Không truy cập database development.
+- Trong trang Actions → run → Artifacts: `backend-test-reports`, `frontend-test-reports`, `newman-reports`. Chỉ khi backend/frontend/API đều PASS mới có `csm-release-candidate` gồm backend JAR và frontend dist. `*-build-input` là artifact trung gian cho CI, không phải bản phát hành đã nghiệm thu.
+- CI kiểm thử và đóng gói; **chưa có CD/deploy tự động**, chưa tạo GitHub Release theo tag. Rollout môi trường thật vẫn cần approval, backup/restore và acceptance riêng. Workflow dùng `contents: read`; không có quyền ghi/deploy hoặc production secrets.
+- Chạy frontend CI local: `cd frontend`, `npm ci`, `npm test`, `npm run build`. Lệnh `npm run test:node` vẫn chạy trực tiếp suite hiện có. Xem giới hạn dependency upstream của Newman trong README Postman; không tuyên bố không còn advisory.
 
 ## Nhóm phát triển
 

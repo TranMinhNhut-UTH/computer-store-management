@@ -269,7 +269,7 @@ class CategoryProductReferenceIT {
             Path initLog = directory.resolve("initialize.log");
             Process init = launch(executable, home, data, initLog, "--initialize-insecure");
             try {
-                assertTrue(init.waitFor(60, TimeUnit.SECONDS), "Disposable MySQL initialization timed out");
+                assertTrue(init.waitFor(120, TimeUnit.SECONDS), "Disposable MySQL initialization timed out");
                 assertEquals(0, init.exitValue(), () -> readLog(initLog));
             } finally {
                 if (init.isAlive()) init.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
@@ -292,14 +292,15 @@ class CategoryProductReferenceIT {
         private static Process launch(Path executable, Path home, Path data, Path log, String... options)
                 throws java.io.IOException {
             var command = new java.util.ArrayList<>(List.of(executable.toString(), "--no-defaults",
-                    "--basedir=" + home, "--datadir=" + data, "--console"));
+                    "--basedir=" + home, "--datadir=" + data, "--console", "--no-monitor"));
+            // No RESTART monitor: waitFor must observe the server releasing its datadir.
             command.addAll(List.of(options));
             return new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         }
 
         private void awaitReady() throws Exception {
             var jdbc = new JdbcTemplate(dataSource(null));
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
             while (process.isAlive() && System.nanoTime() < deadline) {
                 try {
                     verifyTarget(jdbc);

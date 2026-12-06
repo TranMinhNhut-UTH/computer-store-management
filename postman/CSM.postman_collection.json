@@ -1,0 +1,3743 @@
+{
+  "info": {
+    "name": "CSM V1 isolated API acceptance",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Mutation suite for an explicitly verified isolated demo/test DB only. Cookies are managed by Postman/Newman; fresh XOR CSRF is negotiated for each mutation. No secrets are stored in this file."
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const base=pm.environment.get('baseUrl');",
+          "if(!new RegExp('^http://(127[.]0[.]0[.]1|localhost):[0-9]+$').test(base) || pm.environment.get('isolationAcknowledgement')!=='I_ACCEPT_ISOLATED_CSM_TEST_DB') { pm.execution.skipRequest(); throw new Error('Only explicitly acknowledged isolated local CSM is allowed'); }",
+          "if(!pm.environment.get('testPassword')) { pm.execution.skipRequest(); throw new Error('Supply the demo-only password privately at runtime'); }",
+          "if(pm.info.requestName==='Reset session for repeatable run'){",
+          " pm.collectionVariables.set('runId','API'+pm.variables.replaceIn('{{$guid}}').replace(/-/g,'').slice(0,12).toUpperCase());",
+          " pm.collectionVariables.set('otherSalesUsername','api-'+pm.collectionVariables.get('runId').toLowerCase());",
+          " pm.collectionVariables.set('today',new Date(Date.now()+7*3600000).toISOString().slice(0,10));",
+          " for(const name of ['paymentKey','secondPaymentKey','overPaymentKey','cancelPaymentKey']) pm.collectionVariables.set(name,pm.variables.replaceIn('{{$guid}}'));",
+          "}",
+          "if(!['GET','HEAD'].includes(pm.request.method) && !pm.info.requestName.includes('[no-csrf]')){",
+          " pm.sendRequest(base+'/api/v1/auth/csrf',(error,response)=>{",
+          "  if(error || response.code!==200) { pm.execution.skipRequest(); throw new Error('CSRF negotiation failed'); }",
+          "  const csrf=response.json();",
+          "  pm.request.headers.upsert({key:csrf.headerName,value:pm.info.requestName.includes('[invalid-csrf]')?'invalid':csrf.token});",
+          " });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Authentication and Staff",
+      "item": [
+        {
+          "name": "Reset session for repeatable run",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204|401', () => pm.expect([204,401]).to.include(pm.response.code));",
+                  "if ([204,401].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Anonymous health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/health",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Anonymous identity denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/me",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.expect([401]).to.include(pm.response.code));",
+                  "if ([401].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Anonymous Sales denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.expect([401]).to.include(pm.response.code));",
+                  "if ([401].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login admin",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('adminUsername') || pm.environment.get('adminUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin identity",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/me",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin Staff list",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/employees",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Pagination contract',()=>{for(const k of ['items','page','size','totalElements','totalPages']) pm.expect(j).to.have.property(k);pm.expect(j.page).to.eql(0);pm.expect(j.size).to.eql(20);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create separate Sales actor through Staff API",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/employees",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{otherSalesUsername}}\",\n  \"fullName\": \"API separate Sales\",\n  \"password\": \"{{testPassword}}\",\n  \"roles\": [\n    \"SALES_STAFF\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('otherActorId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit Staff",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/employees/{{otherActorId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"API updated Sales\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('fullName = API updated Sales',()=>pm.expect(j.fullName).to.eql(\"API updated Sales\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lock Staff",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/employees/{{otherActorId}}/lock",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('active = false',()=>pm.expect(j.active).to.eql(false));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unlock Staff",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/employees/{{otherActorId}}/unlock",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('active = true',()=>pm.expect(j.active).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin Sales denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin Payment denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/1/payments",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Manager Catalog and Partners",
+      "item": [
+        {
+          "name": "Login manager",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{managerUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('managerUsername') || pm.environment.get('managerUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager cannot manage Staff",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/employees",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager capabilities",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/ui-capabilities",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Approved payment/report capabilities',()=>{for(const p of ['PAYMENT_READ','PAYMENT_CREATE','RETURN_CONFIRM','REPORT_REVENUE_READ','REPORT_SALES_READ']) pm.expect(j.permissions).to.include(p);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reports baseline",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/revenue?fromDate={{today}}&toDate={{today}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('baseline',JSON.stringify(j.summary));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Category list",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/categories",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Pagination contract',()=>{for(const k of ['items','page','size','totalElements','totalPages']) pm.expect(j).to.have.property(k);pm.expect(j.page).to.eql(0);pm.expect(j.size).to.eql(20);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Category",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/categories",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{runId}}-CAT\",\n  \"name\": \"API Category\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('categoryId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate Category rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/categories",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{runId}}-CAT\",\n  \"name\": \"Duplicate\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit Category",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/categories/{{categoryId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{runId}}-CAT\",\n  \"name\": \"API Category updated\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Product list",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/products",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Pagination contract',()=>{for(const k of ['items','page','size','totalElements','totalPages']) pm.expect(j).to.have.property(k);pm.expect(j.page).to.eql(0);pm.expect(j.size).to.eql(20);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Product with atomic zero balance",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/products",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"information\": {\n    \"sku\": \"{{runId}}-SKU\",\n    \"name\": \"API Product\",\n    \"categoryId\": \"{{categoryId}}\",\n    \"minStockLevel\": \"1\"\n  },\n  \"sellingPrice\": \"1000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('productId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Product info update",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"{{runId}}-SKU\",\n  \"name\": \"API Product\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"minStockLevel\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Product price update",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}/price",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sellingPrice\": \"1000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Product stock starts at zero",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/inventory/products/{{productId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('quantityOnHand = 0',()=>pm.expect(j.quantityOnHand).to.eql(\"0\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Referenced Category cannot deactivate",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/categories/{{categoryId}}/deactivate",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Supplier",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/suppliers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{runId}}-SUP\",\n  \"name\": \"API Supplier\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('supplierId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit Supplier",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/suppliers/{{supplierId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{runId}}-SUP\",\n  \"name\": \"API Supplier updated\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Supplier list",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/suppliers",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Pagination contract',()=>{for(const k of ['items','page','size','totalElements','totalPages']) pm.expect(j).to.have.property(k);pm.expect(j.page).to.eql(0);pm.expect(j.size).to.eql(20);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager Customer read",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/customers",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Pagination contract',()=>{for(const k of ['items','page','size','totalElements','totalPages']) pm.expect(j).to.have.property(k);pm.expect(j.page).to.eql(0);pm.expect(j.size).to.eql(20);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager Customer create denied",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/customers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{runId}}-NO\",\n  \"fullName\": \"Denied\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Sales draft and Customer validation",
+      "item": [
+        {
+          "name": "Login sales",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{salesUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('salesUsername') || pm.environment.get('salesUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Customer",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/customers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{runId}}-CUS\",\n  \"fullName\": \"API Customer\",\n  \"email\": \"api@example.test\",\n  \"notes\": \"API contact\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('customerId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer partial update preserves omitted email",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/customers/{{customerId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{runId}}-CUS\",\n  \"fullName\": \"API Customer updated\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer detail verifies preserved contact projection",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/customers/{{customerId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('contact.email = api@example.test',()=>pm.expect(j.contact.email).to.eql(\"api@example.test\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer invalid email",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/customers/{{customerId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{runId}}-CUS\",\n  \"fullName\": \"API Customer\",\n  \"email\": \"invalid\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.expect([400]).to.include(pm.response.code));",
+                  "if ([400].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sales cannot update Product price",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}/price",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sellingPrice\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sales ledger denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/inventory/movements",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create own Sales draft",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"notes\": \"{{runId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('saleId', j.id);pm.test('status = DRAFT',()=>pm.expect(j.status).to.eql(\"DRAFT\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Draft edit",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"notes\": \"API updated draft\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add Sales line",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/items",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": \"2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('saleItemId',j.items[0].id);pm.test('totalAmount = 2000',()=>pm.expect(j.totalAmount).to.eql(\"2000\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid Sales quantity",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/items",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": \"0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.expect([400]).to.include(pm.response.code));",
+                  "if ([400].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Insufficient stock fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Draft remains unchanged",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = DRAFT',()=>pm.expect(j.status).to.eql(\"DRAFT\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Purchasing and Inventory",
+      "item": [
+        {
+          "name": "Login warehouse",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{warehouseUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('warehouseUsername') || pm.environment.get('warehouseUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Warehouse Sales denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Warehouse Payment denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Purchase list",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/purchases",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Pagination contract',()=>{for(const k of ['items','page','size','totalElements','totalPages']) pm.expect(j).to.have.property(k);pm.expect(j.page).to.eql(0);pm.expect(j.size).to.eql(20);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Purchase",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/purchases",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"supplierId\": \"{{supplierId}}\",\n  \"notes\": \"{{runId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('purchaseId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Purchase add stock line",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/purchases/{{purchaseId}}/items",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": \"10\",\n  \"unitCost\": \"500\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('totalAmount = 5000',()=>pm.expect(j.totalAmount).to.eql(\"5000\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm Purchase stock-in",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/purchases/{{purchaseId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = CONFIRMED',()=>pm.expect(j.status).to.eql(\"CONFIRMED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repeat Purchase confirm conflict",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/purchases/{{purchaseId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stock after Purchase is ten",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/inventory/products/{{productId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('quantityOnHand = 10',()=>pm.expect(j.quantityOnHand).to.eql(\"10\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Warehouse balance list",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/inventory/balances",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Pagination contract',()=>{for(const k of ['items','page','size','totalElements','totalPages']) pm.expect(j).to.have.property(k);pm.expect(j.page).to.eql(0);pm.expect(j.size).to.eql(20);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Warehouse ledger",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/inventory/movements?productId={{productId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('One purchase movement',()=>pm.expect(j.totalElements).to.eql(1));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Payment retry and cross-order Complete",
+      "item": [
+        {
+          "name": "Login sales",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{salesUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('salesUsername') || pm.environment.get('salesUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm Sales stock-out",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = CONFIRMED',()=>pm.expect(j.status).to.eql(\"CONFIRMED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repeat Sales confirm conflict",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[no-csrf] Payment mutation rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"500\",\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[invalid-csrf] Payment mutation rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"500\",\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Collect partial payment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"500\",\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('paidAmount = 500',()=>pm.expect(j.paidAmount).to.eql(\"500\"));pm.test('outstandingAmount = 1500',()=>pm.expect(j.outstandingAmount).to.eql(\"1500\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same payment key replays",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"500\",\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('replayed = true',()=>pm.expect(j.replayed).to.eql(true));pm.test('paidAmount = 500',()=>pm.expect(j.paidAmount).to.eql(\"500\"));pm.test('outstandingAmount = 1500',()=>pm.expect(j.outstandingAmount).to.eql(\"1500\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same payment key different payload conflicts",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"501\",\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login manager",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{managerUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('managerUsername') || pm.environment.get('managerUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager cross-order detail",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager reads partial balance",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('paidAmount = 500',()=>pm.expect(j.paidAmount).to.eql(\"500\"));pm.test('outstandingAmount = 1500',()=>pm.expect(j.outstandingAmount).to.eql(\"1500\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager Complete with debt",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/complete",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = COMPLETED',()=>pm.expect(j.status).to.eql(\"COMPLETED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager collects remaining payment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{secondPaymentKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"1500\",\n  \"method\": \"CARD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('paidAmount = 2000',()=>pm.expect(j.paidAmount).to.eql(\"2000\"));pm.test('outstandingAmount = 0',()=>pm.expect(j.outstandingAmount).to.eql(\"0\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Overpayment rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{overPaymentKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"1\",\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Returns ownership, refund and restock",
+      "item": [
+        {
+          "name": "Manager creates cross-order Return",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/returns",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Manager self-created no-restock return\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('managerReturnId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager Return line without restock",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/returns/{{managerReturnId}}/items",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"salesOrderItemId\": \"{{saleItemId}}\",\n  \"quantity\": \"1\",\n  \"restockQuantity\": \"0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login sales",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{salesUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('salesUsername') || pm.environment.get('salesUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sales cannot read another creator Return",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/returns/{{managerReturnId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sales cannot Confirm Return",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/returns/{{managerReturnId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sales creates own Return",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/returns",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Sales proposal with restock\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('salesReturnId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sales own Return line with restock",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/returns/{{salesReturnId}}/items",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"salesOrderItemId\": \"{{saleItemId}}\",\n  \"quantity\": \"1\",\n  \"restockQuantity\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login otherSales",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{otherSalesUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('otherSalesUsername') || pm.environment.get('otherSalesUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cross-order detail denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cross-order Payment denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cross-order Cancel denied",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/cancel",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Must deny\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cross-order Returns denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/returns",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login manager",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{managerUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('managerUsername') || pm.environment.get('managerUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager confirms self-created Return",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/returns/{{managerReturnId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = CONFIRMED',()=>pm.expect(j.status).to.eql(\"CONFIRMED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager confirms Sales Return",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/returns/{{salesReturnId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = CONFIRMED',()=>pm.expect(j.status).to.eql(\"CONFIRMED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate Return conflict",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/returns/{{salesReturnId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Full return payment balance",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{saleId}}/payments",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('paidAmount = 0',()=>pm.expect(j.paidAmount).to.eql(\"0\"));pm.test('outstandingAmount = 0',()=>pm.expect(j.outstandingAmount).to.eql(\"0\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restock differs from returned quantity",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/inventory/products/{{productId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('quantityOnHand = 9',()=>pm.expect(j.quantityOnHand).to.eql(\"9\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Cancel with and without collected money",
+      "item": [
+        {
+          "name": "Login sales",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{salesUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('salesUsername') || pm.environment.get('salesUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unpaid cancel draft",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('unpaidCancelId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unpaid cancel line",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{unpaidCancelId}}/items",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unpaid cancel confirm",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{unpaidCancelId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unpaid cancel atomic reversal/refund",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{unpaidCancelId}}/cancel",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"API cancellation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = CANCELLED',()=>pm.expect(j.status).to.eql(\"CANCELLED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unpaid cancellation balance",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{unpaidCancelId}}/payments",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('paidAmount = 0',()=>pm.expect(j.paidAmount).to.eql(\"0\"));pm.test('outstandingAmount = null',()=>pm.expect(j.outstandingAmount).to.eql(null));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unpaid duplicate cancel conflicts",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{unpaidCancelId}}/cancel",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Duplicate\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paid cancel draft",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('paidCancelId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paid cancel line",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{paidCancelId}}/items",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paid cancel confirm",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{paidCancelId}}/confirm",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Collect before cancellation",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{paidCancelId}}/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{cancelPaymentKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"250\",\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('paidAmount = 250',()=>pm.expect(j.paidAmount).to.eql(\"250\"));pm.test('outstandingAmount = 750',()=>pm.expect(j.outstandingAmount).to.eql(\"750\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paid cancel atomic reversal/refund",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{paidCancelId}}/cancel",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"API cancellation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = CANCELLED',()=>pm.expect(j.status).to.eql(\"CANCELLED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paid cancellation balance",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{paidCancelId}}/payments",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('paidAmount = 0',()=>pm.expect(j.paidAmount).to.eql(\"0\"));pm.test('outstandingAmount = null',()=>pm.expect(j.outstandingAmount).to.eql(null));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paid duplicate cancel conflicts",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sales-orders/{{paidCancelId}}/cancel",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Duplicate\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 Stocktake and Adjustment",
+      "item": [
+        {
+          "name": "Login warehouse",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{warehouseUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('warehouseUsername') || pm.environment.get('warehouseUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start Stocktake",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/stocktakes",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stocktakeNo\": \"{{runId}}-ST\",\n  \"productIds\": [\n    \"{{productId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('stocktakeId', j.id);pm.test('status = IN_PROGRESS',()=>pm.expect(j.status).to.eql(\"IN_PROGRESS\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Count one-unit variance",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/stocktakes/{{stocktakeId}}/items/{{productId}}/count",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"countedQuantity\": \"10\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = PENDING_APPROVAL',()=>pm.expect(j.status).to.eql(\"PENDING_APPROVAL\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Propose Adjustment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/adjustments/from-stocktakes/{{stocktakeId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"adjustmentNo\": \"{{runId}}-ADJ\",\n  \"reason\": \"API count variance\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "if ([201].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.collectionVariables.set('adjustmentId', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Warehouse cannot Approve",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/adjustments/{{adjustmentId}}/approve",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.expect([403]).to.include(pm.response.code));",
+                  "if ([403].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login manager",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{managerUsername}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Authenticated identity',()=>pm.expect(j.username).to.eql(pm.collectionVariables.get('managerUsername') || pm.environment.get('managerUsername')));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager approves Adjustment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/adjustments/{{adjustmentId}}/approve",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = APPROVED',()=>pm.expect(j.status).to.eql(\"APPROVED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stocktake lifecycle completes",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/stocktakes/{{stocktakeId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('status = COMPLETED',()=>pm.expect(j.status).to.eql(\"COMPLETED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Adjustment changed stock once",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/inventory/products/{{productId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('quantityOnHand = 10',()=>pm.expect(j.quantityOnHand).to.eql(\"10\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate Approval conflicts",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/adjustments/{{adjustmentId}}/approve",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "if ([409].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 Reports DEP-008 reconciliation and logout",
+      "item": [
+        {
+          "name": "Reports overview",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/overview",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inventory ALL report",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/inventory?filter=ALL",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " pm.test('Pagination contract',()=>{for(const k of ['items','page','size','totalElements','totalPages']) pm.expect(j).to.have.property(k);pm.expect(j.page).to.eql(0);pm.expect(j.size).to.eql(20);});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inventory movement report",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/inventory/movements?productId={{productId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DEP-008 exact deltas from real writers",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/revenue?fromDate={{today}}&toDate={{today}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " const base=JSON.parse(pm.collectionVariables.get('baseline')); const expected={grossRevenue:'2000',returnValue:'2000',netRevenue:'0',quantitySold:'2',quantityReturned:'2',netQuantity:'0'};",
+                  "   for(const [field,delta] of Object.entries(expected)) pm.test('DEP-008 '+field+' delta '+delta,()=>pm.expect((BigInt(j.summary[field])-BigInt(base[field])).toString()).to.eql(delta));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.expect([204]).to.include(pm.response.code));",
+                  "if ([204].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Session no longer authenticated",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/me",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.expect([401]).to.include(pm.response.code));",
+                  "if ([401].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
+                  " const j = pm.response.json();",
+                  " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
+                  " ",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
