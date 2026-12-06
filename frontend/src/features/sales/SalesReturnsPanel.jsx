@@ -19,7 +19,7 @@ function errorText(error) {
   }
 }
 
-export function SalesReturnsPanel({ order, permissions = [], client = salesReturnsClient }) {
+export function SalesReturnsPanel({ order, permissions = [], client = salesReturnsClient, onTransition }) {
   const [expanded, setExpanded] = useState(false)
   const [entries, setEntries] = useState(null)
   const [selected, setSelected] = useState(null)
@@ -92,6 +92,7 @@ export function SalesReturnsPanel({ order, permissions = [], client = salesRetur
     writeLock.current = true; setLoading(true); setFailure(null); setNotice('')
     try {
       apply(await client.confirm(order.id, selected.id), 'Đã xác nhận trả hàng, hoàn tiền và ghi nhận nhập kho.')
+      onTransition?.()
     } catch (error) { setFailure(error) }
     finally { writeLock.current = false; setLoading(false) }
   }

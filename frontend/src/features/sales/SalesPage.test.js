@@ -127,15 +127,63 @@ async function submit() {
   await act(async () => container.querySelector('dialog form').dispatchEvent(
     new window.Event('submit', { bubbles: true, cancelable: true })))
 }
-async function render(permissions, returnsApi) {
+async function render(permissions, returnsApi, paymentsApi) {
   await act(async () => root.render(createElement(SalesPage, {
     permissions,
     client,
     returnsApi,
+    paymentsApi,
     customersApi: { async list() { return { items: [customer] } } },
     productsApi: { async list() { return { items: [product] } } },
   })))
 }
+
+test('Manager collects on a Sales-owned order, retries the same intent, and refreshes after Complete', async () => {
+  let state = { ...completed, status: 'CONFIRMED', allowedActions: ['SALE_COMPLETE'] }
+  client.list = async query => ({ items: [state], page: query.page, size: 20, totalElements: 1, totalPages: 1, allowedActions: [] })
+  client.detail = async () => state
+  client.complete = async () => (state = { ...state, status: 'COMPLETED', allowedActions: [] })
+  let paid = 0n, reads = 0
+  const writes = []
+  const paymentsApi = {
+    async history(id) {
+      assert.equal(id, completed.id); reads++
+      return { orderId: id, orderStatus: state.status, orderTotal: '250', paidAmount: String(paid),
+        outstandingAmount: String(250n - paid), items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 }
+    },
+    async record(id, intent) {
+      writes.push(intent)
+      if (writes.length === 1) throw new Error('response lost')
+      paid += BigInt(intent.amount)
+    },
+  }
+  await render(['SALE_READ', 'SALE_COMPLETE', 'PAYMENT_READ', 'PAYMENT_CREATE'], undefined, paymentsApi)
+  await click(button('Chi tiết'))
+  await change(container.querySelector('input[inputmode=numeric]'), '100')
+  await submit()
+  await submit()
+  assert.deepEqual(writes[0], writes[1])
+  const before = reads
+  await click(button('Ghi nhận bàn giao'))
+  assert.ok(reads > before)
+  assert.match(container.textContent, /Đã thu ròng/)
+  await change(container.querySelector('input[inputmode=numeric]'), '150')
+  await submit()
+  assert.equal(paid, 250n)
+  assert.equal(container.querySelector('dialog form'), null)
+})
+
+test('general payment capabilities do not expose a form after server document-scope denial', async () => {
+  client.list = async query => ({ items: [completed], page: query.page, size: 20, totalElements: 1, totalPages: 1, allowedActions: [] })
+  client.detail = async () => completed
+  await render(['SALE_READ', 'PAYMENT_READ', 'PAYMENT_CREATE'], undefined, {
+    async history() { throw Object.assign(new Error('scope'), { status: 403 }) },
+    async record() { assert.fail('must not submit') },
+  })
+  await click(button('Chi tiết'))
+  assert.match(container.textContent, /không có quyền xem thanh toán/)
+  assert.equal(container.querySelector('dialog form'), null)
+})
 
 test('Sales Staff creates a walk-in draft, adds a product, and confirms stock-out', async () => {
   await render(['SALE_READ', 'SALE_CREATE', 'SALE_UPDATE', 'SALE_CONFIRM'])
@@ -214,6 +262,7 @@ test('Sales Staff creates a Return draft and adds a source line without confirma
 
 test('Manager can confirm a Return only when the server advertises the action', async () => {
   const returnCalls = []
+  let paymentReads = 0
   client.list = async query => ({ items: [completed], page: query.page, size: 20,
     totalElements: 1, totalPages: 1, allowedActions: [] })
   client.detail = async () => completed
@@ -225,11 +274,18 @@ test('Manager can confirm a Return only when the server advertises the action', 
       return { ...returnDraft, status: 'CONFIRMED', allowedActions: [] }
     },
   }
-  await render(['SALE_READ', 'RETURN_READ', 'RETURN_CONFIRM'], returnsApi)
+  await render(['SALE_READ', 'RETURN_READ', 'RETURN_CONFIRM', 'PAYMENT_READ'], returnsApi, {
+    async history() {
+      paymentReads++
+      return { orderId: completed.id, orderStatus: 'COMPLETED', orderTotal: '250', paidAmount: '250',
+        outstandingAmount: '0', items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 }
+    },
+  })
   await click(button('Chi tiết'))
   await click(button('Phiếu trả hàng'))
   await click(button(returnDraft.returnNo))
   await click(button('Xác nhận trả hàng'))
+  assert.equal(paymentReads, 2)
 
   assert.deepEqual(returnCalls, [['confirm', completed.id, returnDraft.id]])
   assert.ok([...container.querySelectorAll('[role="status"]')]

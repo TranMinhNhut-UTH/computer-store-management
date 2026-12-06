@@ -8,13 +8,13 @@ const currency = new Intl.NumberFormat('vi-VN')
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
 const money = value => value === null ? 'Không áp dụng' : currency.format(BigInt(value)) + ' ₫'
 
-export function PaymentPanel({ orderId, permissions = [], client = paymentClient }) {
+export function PaymentPanel({ orderId, permissions = [], client = paymentClient, refreshKey = 0 }) {
   if (!permissions.includes('PAYMENT_READ')) return null
   return <OrderPayments key={orderId} orderId={orderId} client={client}
-    canRecord={permissions.includes('PAYMENT_CREATE')} />
+    canRecord={permissions.includes('PAYMENT_CREATE')} refreshKey={refreshKey} />
 }
 
-function OrderPayments({ orderId, client, canRecord }) {
+function OrderPayments({ orderId, client, canRecord, refreshKey }) {
   const storageKey = 'csm:payment-request:' + orderId
   const [page, setPage] = useState(0)
   const [revision, setRevision] = useState(0)
@@ -48,7 +48,7 @@ function OrderPayments({ orderId, client, canRecord }) {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [client, orderId, page, revision])
+  }, [client, orderId, page, revision, refreshKey])
 
   const payable = result && ['CONFIRMED', 'COMPLETED'].includes(result.orderStatus)
     && result.outstandingAmount !== null && BigInt(result.outstandingAmount) > 0n
