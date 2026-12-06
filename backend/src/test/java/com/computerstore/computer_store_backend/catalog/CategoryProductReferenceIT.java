@@ -292,14 +292,15 @@ class CategoryProductReferenceIT {
         private static Process launch(Path executable, Path home, Path data, Path log, String... options)
                 throws java.io.IOException {
             var command = new java.util.ArrayList<>(List.of(executable.toString(), "--no-defaults",
-                    "--basedir=" + home, "--datadir=" + data, "--console"));
+                    "--basedir=" + home, "--datadir=" + data, "--console", "--no-monitor"));
+            // No RESTART monitor: waitFor must observe the server releasing its datadir.
             command.addAll(List.of(options));
             return new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         }
 
         private void awaitReady() throws Exception {
             var jdbc = new JdbcTemplate(dataSource(null));
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
             while (process.isAlive() && System.nanoTime() < deadline) {
                 try {
                     verifyTarget(jdbc);

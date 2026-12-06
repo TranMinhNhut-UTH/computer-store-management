@@ -308,7 +308,7 @@ class SupplierPermissionRolloutIT {
             boolean ready = false;
             try {
                 var jdbc = new JdbcTemplate(mysql.dataSource(""));
-                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
                 while (mysql.process.isAlive() && System.nanoTime() < deadline) {
                     try {
                         mysql.verifyTarget(jdbc);
@@ -326,7 +326,8 @@ class SupplierPermissionRolloutIT {
             Path executable = home.resolve("bin/mysqld.exe");
             assertTrue(Files.isRegularFile(executable));
             var command = new ArrayList<>(List.of(executable.toString(), "--no-defaults", "--basedir=" + home,
-                    "--datadir=" + data, "--console"));
+                    "--datadir=" + data, "--console", "--no-monitor"));
+            // No RESTART monitor: waitFor must observe the server releasing its datadir.
             command.addAll(List.of(options));
             return new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         }
