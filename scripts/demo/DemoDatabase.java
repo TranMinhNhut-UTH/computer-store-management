@@ -16,7 +16,8 @@ import java.util.Set;
 class DemoDatabase {
     private static final String SCHEMA = "csm_demo";
     private static final String[] LOCATIONS = {
-            "classpath:db/migration", "classpath:operations/session/v1", "classpath:operations/release/v1"
+            "classpath:db/migration", "classpath:operations/session/v1", "classpath:operations/release/v1",
+            "classpath:operations/salespolicy/v1"
     };
     private static final Set<String> RELEASE_GRANTS = Set.of(
             "MANAGER:PAYMENT_READ", "MANAGER:REPORT_REVENUE_READ", "MANAGER:REPORT_SALES_READ",
@@ -25,6 +26,28 @@ class DemoDatabase {
             "WAREHOUSE_STAFF:STOCKTAKE_READ", "WAREHOUSE_STAFF:STOCKTAKE_START",
             "WAREHOUSE_STAFF:STOCKTAKE_COUNT", "WAREHOUSE_STAFF:ADJUSTMENT_READ",
             "WAREHOUSE_STAFF:ADJUSTMENT_PROPOSE", "WAREHOUSE_STAFF:ADJUSTMENT_CANCEL");
+
+    // Explicit approved reference grants, not history entries for the guarded V2-V11 migrations.
+    private static final List<String> REFERENCE_GRANTS = List.of(
+            "ADMIN:EMPLOYEE_READ EMPLOYEE_CREATE EMPLOYEE_UPDATE EMPLOYEE_LOCK EMPLOYEE_UNLOCK EMPLOYEE_ROLE_ASSIGN INVENTORY_READ",
+            "MANAGER:CATEGORY_READ CATEGORY_CREATE CATEGORY_UPDATE CATEGORY_DEACTIVATE PRODUCT_READ PRODUCT_CREATE PRODUCT_UPDATE PRODUCT_PRICE_UPDATE PRODUCT_DEACTIVATE SUPPLIER_READ SUPPLIER_CREATE SUPPLIER_UPDATE SUPPLIER_DEACTIVATE CUSTOMER_READ INVENTORY_READ INVENTORY_LEDGER_READ PURCHASE_READ",
+            "SALES_STAFF:CATEGORY_READ PRODUCT_READ CUSTOMER_READ CUSTOMER_CREATE CUSTOMER_UPDATE INVENTORY_READ SALE_CREATE SALE_UPDATE SALE_CONFIRM RETURN_READ",
+            "WAREHOUSE_STAFF:CATEGORY_READ PRODUCT_READ SUPPLIER_READ INVENTORY_READ INVENTORY_LEDGER_READ PURCHASE_READ PURCHASE_CREATE PURCHASE_UPDATE PURCHASE_CONFIRM PURCHASE_CANCEL",
+            "MANAGER:RETURN_READ");
+
+    private static Set<String> expectedGrants() {
+        var expected = new java.util.HashSet<>(RELEASE_GRANTS);
+        for (String row : REFERENCE_GRANTS) {
+            String[] parts = row.split(":");
+            for (String code : parts[1].split(" ")) expected.add(parts[0] + ":" + code);
+        }
+        for (String role : List.of("MANAGER", "SALES_STAFF")) {
+            for (String code : List.of("SALE_READ", "SALE_COMPLETE", "SALE_CANCEL", "PAYMENT_READ", "PAYMENT_CREATE",
+                    "RETURN_CREATE", "RETURN_UPDATE", "RETURN_CANCEL", "REFUND_CREATE")) expected.add(role + ":" + code);
+        }
+        expected.add("MANAGER:RETURN_CONFIRM");
+        return Set.copyOf(expected);
+    }
 
     public static void main(String[] args) {
         try {
@@ -61,21 +84,27 @@ class DemoDatabase {
         }
         var flyway = Flyway.configure().dataSource(db).schemas(SCHEMA).defaultSchema(SCHEMA)
                 .locations(LOCATIONS).createSchemas(false).cleanDisabled(true)
-                .baselineOnMigrate(false).outOfOrder(false).load();
+                .baselineOnMigrate(false).outOfOrder(false).target("18").load();
+        check(java.util.Arrays.stream(flyway.info().all()).map(row -> row.getVersion().getVersion()).toList()
+                .equals(List.of("1", "12", "13", "14", "15", "16", "17", "18")));
+        // An older demo may be upgraded with the actual V16-V18 SQL, never with production runners.
+        var migrated = flyway.migrate();
+        check(migrated.success && (initialize ? migrated.migrationsExecuted == 8
+                : migrated.migrationsExecuted == 0 || migrated.migrationsExecuted == 3));
         if (initialize) {
             check(demoPassword != null && demoPassword.length() >= 12
                     && demoPassword.getBytes(StandardCharsets.UTF_8).length <= 72);
-            check(flyway.migrate().migrationsExecuted == 5);
             try (var c = db.getConnection()) {
                 verify(c, args[0], data);
                 seed(c, new BCryptPasswordEncoder().encode(demoPassword));
             }
         }
         flyway.validate();
-        check(List.of("1", "12", "13", "14", "15").equals(java.util.Arrays.stream(flyway.info().applied())
+        check(List.of("1", "12", "13", "14", "15", "16", "17", "18").equals(java.util.Arrays.stream(flyway.info().applied())
                 .map(row -> row.getVersion().getVersion()).toList()));
         try (var c = db.getConnection()) {
             verify(c, args[0], data);
+            seedReferenceGrants(c);
             var found = new java.util.HashSet<String>();
             try (var sql = c.createStatement(); var rows = sql.executeQuery("""
                     SELECT CONCAT(r.code, ':', p.code)
@@ -84,8 +113,9 @@ class DemoDatabase {
                     """)) {
                 while (rows.next()) found.add(rows.getString(1));
             }
-            check(found.remove("WAREHOUSE_STAFF:PRODUCT_READ") && RELEASE_GRANTS.equals(found));
-            check("13".equals(scalar(c, """
+            check(expectedGrants().equals(found));
+            long codeCount = expectedGrants().stream().map(pair -> pair.split(":")[1]).distinct().count();
+            check(Long.toString(codeCount).equals(scalar(c, """
                     SELECT COUNT(*) FROM permission WHERE BINARY code = BINARY name AND description IS NULL
                     """)));
             try (var sql = c.createStatement()) {
@@ -94,7 +124,7 @@ class DemoDatabase {
                 sql.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON csm_demo.* TO 'csm_demo_app'@'localhost'");
             }
         }
-        System.out.println("Demo migrations 1, 12–15 validated; exact release grants verified.");
+        System.out.println("Demo migrations 1, 12-18 validated; exact reference and workflow grants verified.");
     }
 
     private static void seed(Connection c, String hash) throws SQLException {
@@ -118,16 +148,6 @@ class DemoDatabase {
                 role.setString(2, name);
                 role.executeUpdate();
             }
-            // The Stocktake product picker needs the same Warehouse read grant as the historical V5 rollout.
-            sql.executeUpdate("""
-                    INSERT INTO permission(code,name,created_at,updated_at)
-                    VALUES ('PRODUCT_READ','PRODUCT_READ',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
-                    """);
-            sql.executeUpdate("""
-                    INSERT INTO role_permission(role_id,permission_id,created_at)
-                    SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r JOIN permission p ON p.code='PRODUCT_READ'
-                    WHERE r.code='WAREHOUSE_STAFF'
-                    """);
             sql.executeUpdate("""
                     INSERT INTO category(id,code,name,is_active,created_at,updated_at)
                     VALUES(1,'DEMO','Demo',TRUE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
@@ -142,6 +162,8 @@ class DemoDatabase {
                         VALUES(%d,10,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
                         """.formatted(id));
             }
+            sql.executeUpdate("INSERT INTO supplier(code,name,created_at,updated_at) VALUES('DEMO','Demo supplier',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            sql.executeUpdate("INSERT INTO customer(code,full_name,created_at,updated_at) VALUES('DEMO','Demo customer',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
             c.commit();
         } catch (SQLException | RuntimeException failure) {
             c.rollback();
@@ -149,6 +171,31 @@ class DemoDatabase {
         } finally {
             c.setAutoCommit(true);
         }
+    }
+
+    private static void seedReferenceGrants(Connection c) throws SQLException {
+        c.setAutoCommit(false);
+        try (var catalog = c.prepareStatement("""
+                INSERT INTO permission(code,name,created_at,updated_at)
+                SELECT ?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) WHERE NOT EXISTS(SELECT 1 FROM permission WHERE code=?)
+                """); var grant = c.prepareStatement("""
+                INSERT INTO role_permission(role_id,permission_id,created_at)
+                SELECT r.id,p.id,UTC_TIMESTAMP(6) FROM app_role r JOIN permission p
+                WHERE r.code=? AND p.code=? AND BINARY p.name=BINARY p.code AND p.description IS NULL
+                  AND NOT EXISTS(SELECT 1 FROM role_permission rp WHERE rp.role_id=r.id AND rp.permission_id=p.id)
+                """)) {
+            for (String row : REFERENCE_GRANTS) {
+                String[] parts = row.split(":");
+                for (String code : parts[1].split(" ")) {
+                    catalog.setString(1, code); catalog.setString(2, code); catalog.setString(3, code);
+                    catalog.executeUpdate();
+                    grant.setString(1, parts[0]); grant.setString(2, code); grant.executeUpdate();
+                }
+            }
+            c.commit();
+        } catch (SQLException | RuntimeException failure) {
+            c.rollback(); throw failure;
+        } finally { c.setAutoCommit(true); }
     }
 
     private static void verify(Connection c, String pipe, Path data) throws Exception {

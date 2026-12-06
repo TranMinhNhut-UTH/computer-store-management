@@ -1,5 +1,7 @@
 # Sales / Return authorization — APPROVED V1
 
+**06/12/2026 integrated acceptance:** TV2 Sales/Returns đã merge ở `b5322f2`; PaymentPanel đã nối Sales detail và refresh sau transitions. [Evidence HTTP/MySQL/browser và DEP-008](integrated-release-acceptance.md) thay các giới hạn caller/demo trong snapshot lịch sử bên dưới. V16–V18 chỉ chạy trên disposable/demo; không claim grants/history/acceptance ở môi trường đích. Không đổi policy đã duyệt.
+
 ## Quyết định 05/12/2026
 
 TV1 và TV2 đã thống nhất policy sau theo xác nhận của chủ dự án. Thay thế các giả định D10/D12 own-only cho MANAGER, D05 actor SALE_COMPLETE và D06/D09 giữ REFUND_CREATE ở H **trong phạm vi Sales/Payment/Return/Refund dưới đây**. Các quyết định module khác và các quyền đọc khác giữ nguyên. Đây là quyết định nghiệp vụ; không phải bằng chứng grants đã được rollout trên môi trường đích.

@@ -15,12 +15,16 @@ Backend là một ứng dụng triển khai chung, chia module theo nghiệp v�
 | Đã triển khai trong mã nguồn | Phạm vi |
 | --- | --- |
 | Xác thực nhân viên | Đăng nhập, đăng xuất, đổi mật khẩu, BCrypt, phiên HTTP và CSRF. Phiên hết hạn sau 30 phút không hoạt động hoặc 8 giờ từ lúc đăng nhập. Khóa tài khoản, thay đổi vai trò hoặc đổi mật khẩu thu hồi các phiên cũ sau khi giao dịch commit. |
-| Danh mục và sản phẩm | Tra cứu, tạo, chỉnh sửa và ngừng sử dụng. Thay đổi giá có kiểm tra quyền riêng. Tạo sản phẩm và số dư tồn kho ban đầu bằng 0 diễn ra trong cùng giao dịch. Nhân viên đủ quyền báo cáo MANAGER có thể xem số dư tồn, ngưỡng và trạng thái tồn trong chi tiết sản phẩm. |
+| Danh mục và sản phẩm | Tra cứu, tạo, chỉnh sửa và ngừng sử dụng. Giá có quyền riêng; Product và balance 0 tạo atomic. Stock panel dùng `INVENTORY_READ`, độc lập gate báo cáo MANAGER. |
 | Nhà cung cấp và khách hàng | Tra cứu, tạo và chỉnh sửa hồ sơ. Nhà cung cấp có thao tác ngừng sử dụng. Chi tiết khách hàng hỗ trợ điện thoại, email, địa chỉ và ghi chú tùy chọn theo quyền. |
 | Quản lý tài khoản nhân viên | Danh sách, tạo và sửa tài khoản, gán vai trò, khóa và mở khóa. Cần cấu hình bật riêng và các quyền ADMIN đã được áp dụng. |
 | Báo cáo | Tổng hợp danh mục, sản phẩm và đối tác, tồn hiện tại, tồn thấp, hết hàng và lịch sử biến động đã ghi nhận. Báo cáo chỉ đọc và yêu cầu vai trò MANAGER cùng các quyền đọc cần thiết. |
+| Purchasing và Inventory | Purchase Draft/Confirm, nhập kho, balance và ledger có truy nguồn; khóa và rollback transaction. |
+| Sales, Payment và Returns | Draft/Confirm/Complete/Cancel, thu từng phần/đủ và retry, Return do Sales lập và Manager xác nhận; refund và kho atomic. PaymentPanel nằm trong Sales detail, không có API Refund độc lập. |
+| Stocktake và Adjustment | Snapshot/đếm, đề xuất, duyệt, từ chối/kiểm kê lại và hủy theo scope; restriction SKU và movement trong transaction. |
+| Revenue Reports | Gross/return/net revenue và sold/returned/net quantity từ writer Sales/Return thật, kỳ Việt Nam và UTC. Cash refund không trừ doanh thu lần thứ hai. |
 
-Nền tảng kho đã có mô hình số dư, sổ biến động và các thao tác dùng trong giao dịch. Luồng nhập hàng, bán hàng, thanh toán, hoàn tiền, trả hàng, kiểm kê và điều chỉnh tồn vẫn đang phát triển hoặc chờ tích hợp. API kho trực tiếp còn chờ triển khai quyền riêng. Báo cáo doanh thu, số bán và số trả phụ thuộc vào dữ liệu giao dịch của các luồng này. Xem [tracker triển khai](docs/implementation-tracker.md) để theo dõi tiến độ và phụ thuộc.
+Các luồng tích hợp trên có kiểm chứng HTTP/MySQL cô lập; xem [evidence tích hợp](docs/integrated-release-acceptance.md). Demo-ready không đồng nghĩa target-release-ready: môi trường đích cần history/grants đúng V1–V18, backup/restore và acceptance riêng. Các feature gates chưa nghiệm thu vẫn mặc định tắt. Không bật Flyway startup trên database đã có dữ liệu.
 
 ## Vai trò và quyền
 
@@ -33,7 +37,7 @@ Nền tảng kho đã có mô hình số dư, sổ biến động và các thao 
 
 Backend kiểm tra quyền cụ thể cho từng thao tác. Giao diện chỉ hiển thị các thao tác phù hợp với quyền do server cung cấp. Vai trò ADMIN không mặc nhiên có quyền nghiệp vụ. Xem [ma trận quyền](docs/authorization-permission-matrix.md).
 
-Policy Sales/Return đã duyệt 05/12/2026: Manager xử lý chéo chứng từ, thu tiền và xác nhận Return (kể cả phiếu tự lập); Sales chỉ thao tác đơn/phiếu mình lập, không xác nhận Return. [Grants V16/V17 và tích hợp TV2](docs/sales-return-authorization.md) vẫn cần rollout/acceptance trên môi trường đích; đây không phải tuyên bố workflow đã chạy đầy đủ.
+Policy Sales/Return đã duyệt 05/12/2026: Manager xử lý chéo chứng từ, thu tiền và xác nhận Return (kể cả phiếu tự lập); Sales chỉ thao tác đơn/phiếu mình lập, không xác nhận Return. [Grants V16–V18 và tích hợp TV2](docs/sales-return-authorization.md) đã kiểm chứng cô lập, vẫn cần rollout/acceptance trên môi trường đích.
 
 ## Chạy trên máy phát triển
 
@@ -94,5 +98,5 @@ Hai sinh viên phát triển dự án.
 
 | Thành viên | Phụ trách |
 | --- | --- |
-| **TV1 — Trần Minh Nhựt** | Foundation, Security, Product, Category, Supplier, Customer, Staff, Reports và tích hợp. |
-| **TV2 — Nguyễn Phạm Gia Huy** | Inventory, Purchasing, Sales, Payments, Returns và Stocktake. |
+| **TV1 — Trần Minh Nhựt** | Shared Foundation được giao, Security/Staff, Catalog/Partners, Payment/Refund, Reports, Stocktake/Adjustment và tích hợp TV1; INV-003/004 theo phân công release rush của chủ dự án. |
+| **TV2 — Nguyễn Phạm Gia Huy** | Inventory Foundation/các movement workflows còn lại, Purchasing, Sales và Returns. |

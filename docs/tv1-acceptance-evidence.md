@@ -1,5 +1,7 @@
 # Minh chứng nghiệm thu TV1
 
+**Cập nhật 06/12/2026:** [Integrated acceptance](integrated-release-acceptance.md) bổ sung writer HTTP Sales/Payment/Return, DEP-008 với số liệu thật, demo V1/V12–V18, browser bốn role và hai ảnh mới. Các đoạn Payment chưa có caller, REFUND_CREATE deny và Revenue kỳ rỗng dưới đây là **evidence lịch sử**, không mô tả trạng thái tích hợp mới. Giữ ảnh và commit references cũ để truy vết, không thay bằng tuyên bố đã rollout target.
+
 Source demo tại `f486ce6`. Ảnh chụp từ Chrome trên frontend build thật, gọi backend và MySQL 8.0.46 cô lập theo [runbook Windows](demo-runbook.md). Dữ liệu minh họa được tạo qua API bằng tài khoản demo. Ảnh ghi nhận trạng thái UI sau các thao tác, còn các assertion HTTP và kiểm tra database là bằng chứng riêng.
 
 ## Phạm vi đã triển khai

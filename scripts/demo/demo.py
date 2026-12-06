@@ -25,7 +25,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 DEFAULT_MYSQL = r"C:\Program Files\MySQL\MySQL Server 8.0"
-STATE = Path(os.environ["LOCALAPPDATA"]) / "CSM-Demo-V1"
+STATE = Path(os.environ.get("CSM_DEMO_STATE", str(Path(os.environ["LOCALAPPDATA"]) / "CSM-Demo-V1")))
 DATA = STATE / "data"
 STOP = STATE / "stop.request"
 READY = STATE / "ready.json"
@@ -39,6 +39,8 @@ def check(condition, message):
 
 
 def prepare_state():
+    check(STATE.is_absolute() and Path(os.environ["LOCALAPPDATA"]).resolve() in STATE.resolve().parents,
+          "Demo state must be inside LOCALAPPDATA, outside the repository.")
     for path in (STATE, DATA):
         check(not path.is_symlink() and not os.path.isjunction(path), f"Junction or link rejected: {path}")
     STATE.mkdir(exist_ok=True)
@@ -192,7 +194,7 @@ def start(options):
             backend = start_child([java, "-jar", str(jar), "--spring.flyway.enabled=false",
                 "--spring.jpa.hibernate.ddl-auto=validate", "--server.address=127.0.0.1",
                 f"--server.port={options.backend_port}", "--csm.inventory-workflows.enabled=true",
-                "--csm.revenue-reports.enabled=true", "--csm.payment.enabled=false",
+                "--csm.revenue-reports.enabled=true", "--csm.payment.enabled=true", "--csm.staff-management.enabled=true",
                 "--spring.config.location=classpath:/application.properties",
                 "--debug=false", "--logging.level.root=WARN"], "backend", cwd=STATE, env=backend_env)
             api = f"http://127.0.0.1:{options.backend_port}"
