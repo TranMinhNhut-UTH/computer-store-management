@@ -1,0 +1,190 @@
+name: CSM CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: csm-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend and disposable MySQL IT
+    # Existing ITs own native mysqld.exe instances with TCP disabled. Do not silently omit them on Linux.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Download pinned MySQL 8.0.46 native test server
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'mysql-8.0.46.zip'
+          Invoke-WebRequest 'https://cdn.mysql.com/Downloads/MySQL-8.0/mysql-8.0.46-winx64.zip' -OutFile $zip
+          # Oracle's published version-specific digest over HTTPS; no installer or system service is run.
+          if ((Get-FileHash $zip -Algorithm MD5).Hash -ne '003F527D5DF61B663FF191038CD676BD') { throw 'MySQL archive integrity mismatch' }
+          Expand-Archive $zip (Join-Path $env:RUNNER_TEMP 'mysql-test')
+          "CSM_MYSQL_HOME=$env:RUNNER_TEMP\mysql-test\mysql-8.0.46-winx64" >> $env:GITHUB_ENV
+      - name: Maven package, all unit and real isolated MySQL integration tests
+        working-directory: backend
+        shell: pwsh
+        run: ./mvnw.cmd -B "-Dcsm.mysql.home=$env:CSM_MYSQL_HOME" '-Dtest=*Test,*Tests,*TestCase,*IT' package
+      - name: Upload backend reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: backend-test-reports
+          path: |
+            backend/target/surefire-reports/*.xml
+            backend/target/surefire-reports/*.txt
+            backend/target/failsafe-reports/*
+          retention-days: 14
+      - name: Internal input for API verification (not a release package)
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: backend-build-input
+          path: backend/target/computer-store-backend-0.0.1-SNAPSHOT.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  frontend:
+    name: Frontend Vitest regression and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.20.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Frontend test evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: frontend-test-reports
+          path: frontend/reports/
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: frontend-build-input
+          path: frontend/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  api:
+    name: Linux MySQL service and Newman acceptance
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0.46
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+        ports: ['127.0.0.1:33306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      CI_DB_URL: jdbc:mysql://127.0.0.1:33306/csm_ci
+      CSM_API_BASE_URL: http://127.0.0.1:18082
+      CSM_API_ALLOW_MUTATIONS: 'true'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.20.0'
+          cache: npm
+          cache-dependency-path: postman/package-lock.json
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: backend-build-input
+          path: ${{ runner.temp }}/csm-app
+      - name: Bootstrap a fresh CI schema, actual SQL history and reference-only fixtures
+        run: python3 scripts/ci/bootstrap.py "$RUNNER_TEMP/csm-app/computer-store-backend-0.0.1-SNAPSHOT.jar"
+      - name: Start application with verified grants, no Flyway startup or Hibernate writes
+        env:
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:33306/csm_ci?sslMode=DISABLED&allowPublicKeyRetrieval=true
+          SPRING_DATASOURCE_USERNAME: csm_ci_app
+          SPRING_DATASOURCE_PASSWORD: ${{ env.CI_APP_DB_PASSWORD }}
+        run: |
+          java -jar "$RUNNER_TEMP/csm-app/computer-store-backend-0.0.1-SNAPSHOT.jar" \
+            --spring.config.location=classpath:/application.properties \
+            --spring.flyway.enabled=false --spring.jpa.hibernate.ddl-auto=validate \
+            --server.address=127.0.0.1 --server.port=18082 \
+            --csm.payment.enabled=true --csm.revenue-reports.enabled=true \
+            --csm.staff-management.enabled=true --csm.inventory-workflows.enabled=true \
+            --logging.level.root=WARN --logging.level.org.springframework=WARN --logging.level.org.hibernate=WARN \
+            > "$RUNNER_TEMP/csm-backend.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/csm-backend.pid"
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:18082/api/health >/dev/null; then exit 0; fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/csm-backend.pid")" 2>/dev/null; then tail -60 "$RUNNER_TEMP/csm-backend.log"; exit 1; fi
+            sleep 1
+          done
+          tail -60 "$RUNNER_TEMP/csm-backend.log"
+          exit 1
+      - run: npm ci
+        working-directory: postman
+      - run: npm test
+        working-directory: postman
+      - name: Upload sanitized Newman CLI, JSON and JUnit evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: newman-reports
+          path: postman/reports/
+          retention-days: 14
+      - name: Stop only this job's application; service container is disposed by Actions
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/csm-backend.pid" ]; then
+            pid=$(cat "$RUNNER_TEMP/csm-backend.pid")
+            if [ -r "/proc/$pid/cmdline" ] && tr '\0' ' ' < "/proc/$pid/cmdline" | grep -Fq "$RUNNER_TEMP/csm-app/computer-store-backend-0.0.1-SNAPSHOT.jar"; then
+              kill "$pid" 2>/dev/null || true
+            fi
+          fi
+
+  artifacts:
+    name: Verified release-candidate artifacts (no deployment)
+    needs: [backend, frontend, api]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: backend-build-input
+          path: release/backend
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: frontend-build-input
+          path: release/frontend
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: csm-release-candidate
+          path: release/
+          if-no-files-found: error
+          retention-days: 14

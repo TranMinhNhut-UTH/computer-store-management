@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "vitest run",
+    "test:node": "node --test",
     "build": "vite build"
   },
   "dependencies": {
@@ -14,7 +16,8 @@
   "devDependencies": {
     "@vitejs/plugin-react": "6.3.0",
     "jsdom": "31.0.1",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"

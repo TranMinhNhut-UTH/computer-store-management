@@ -15,7 +15,7 @@ import java.util.Set;
 /** Bootstrap for the isolated demo instance only. Run through demo.py. */
 class DemoDatabase {
     private static final String SCHEMA = "csm_demo";
-    private static final String[] LOCATIONS = {
+    static final String[] LOCATIONS = {
             "classpath:db/migration", "classpath:operations/session/v1", "classpath:operations/release/v1",
             "classpath:operations/salespolicy/v1"
     };
@@ -35,7 +35,7 @@ class DemoDatabase {
             "WAREHOUSE_STAFF:CATEGORY_READ PRODUCT_READ SUPPLIER_READ INVENTORY_READ INVENTORY_LEDGER_READ PURCHASE_READ PURCHASE_CREATE PURCHASE_UPDATE PURCHASE_CONFIRM PURCHASE_CANCEL",
             "MANAGER:RETURN_READ");
 
-    private static Set<String> expectedGrants() {
+    static Set<String> expectedGrants() {
         var expected = new java.util.HashSet<>(RELEASE_GRANTS);
         for (String row : REFERENCE_GRANTS) {
             String[] parts = row.split(":");
@@ -127,7 +127,7 @@ class DemoDatabase {
         System.out.println("Demo migrations 1, 12-18 validated; exact reference and workflow grants verified.");
     }
 
-    private static void seed(Connection c, String hash) throws SQLException {
+    static void seed(Connection c, String hash) throws SQLException {
         c.setAutoCommit(false);
         try (var user = c.prepareStatement("""
                 INSERT INTO app_user(username,password_hash,full_name,created_at,updated_at)
@@ -173,7 +173,7 @@ class DemoDatabase {
         }
     }
 
-    private static void seedReferenceGrants(Connection c) throws SQLException {
+    static void seedReferenceGrants(Connection c) throws SQLException {
         c.setAutoCommit(false);
         try (var catalog = c.prepareStatement("""
                 INSERT INTO permission(code,name,created_at,updated_at)
