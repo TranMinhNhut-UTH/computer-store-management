@@ -39,7 +39,9 @@ public class CustomerService {
     }
 
     public CustomerPageResponse list(String q, Boolean active, int page, int size) {
-        var actions = permissions.availableActions(CUSTOMER_READ, CUSTOMER_CREATE, CUSTOMER_UPDATE);
+        var actions = permissions.availableActions(CUSTOMER_READ, CUSTOMER_CREATE, CUSTOMER_UPDATE, CUSTOMER_DEACTIVATE)
+                .stream().filter(code -> !CUSTOMER_DEACTIVATE.code().equals(code)
+                    || permissions.hasRole(CUSTOMER_DEACTIVATE, com.computerstore.computer_store_backend.identity.authorization.EmployeeRole.MANAGER)).toList();
         var pagination = ListPagination.request(page, size, "fullName", CustomerService::invalid);
         var query = text(q, 200);
         var pattern = query == null ? null : "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
@@ -78,6 +80,16 @@ public class CustomerService {
         applyInformation(customer, values, input);
         customer.setUpdatedAt(time.now());
         return response(save(customer));
+    }
+
+    @Transactional
+    public CustomerResponse deactivate(String id) {
+        permissions.requirePermissionForRole(CUSTOMER_DEACTIVATE,
+                com.computerstore.computer_store_backend.identity.authorization.EmployeeRole.MANAGER);
+        var customer=locked(id); // Same customer row anchor as requireActiveForSale().
+        if (!Boolean.TRUE.equals(customer.getActive())) throw conflict("The customer is already inactive.");
+        customer.setActive(false);customer.setUpdatedAt(time.now());
+        return response(save(customer)); // Keep contacts, document references and creation audit intact.
     }
 
     /** Called inside a Sales write transaction after Sales authorizes the operation. */

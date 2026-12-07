@@ -7,7 +7,7 @@ Các lệnh chạy tại thư mục clone repository, không phụ thuộc đư�
 - Windows PowerShell 5.1+ hoặc PowerShell 7, JDK 21 (`java -version`, `javac -version`). Maven Wrapper trong `backend`; lần đầu cần Internet tải dependencies.
 - Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm (`node -v`, `npm.cmd -v`).
 - Python 3.10+ (`python --version`) cho seed; không cần pip packages.
-- MySQL 8.0 trên **127.0.0.1:3306/computer_store_dev**; V1–V19 SUCCESS đúng checksum. Có `app_user.session_version` và bảng `inventory_adjustment_rejection`. Rollout là thao tác riêng, không phải startup.
+- MySQL 8.0 trên **127.0.0.1:3306/computer_store_dev**; V1–V20 SUCCESS đúng checksum. Có `app_user.session_version` và bảng `inventory_adjustment_rejection`. Rollout là thao tác riêng, không phải startup.
 - MySQL credentials và employee credentials CSM là hai loại khác nhau. Admin/Manager hiện có được giữ nguyên; không có password mặc định trong scripts.
 
 ## Backend — terminal 1
@@ -58,7 +58,7 @@ Cả hai trả `Computer Store API is running`. Kiểm tra đăng nhập/navigat
 .\scripts\seed\seed-uat.ps1 -Apply
 ```
 
-Lệnh đầu kiểm tra dataset offline. Lệnh sau kiểm tra backend đúng launcher/target, V1–V19 và grants, tạo backup post-V19 ngoài Git, rồi tạo dữ liệu qua API. Nhập DB password một lần trong lượt seed; employee passwords nhập riêng ở hidden prompt. MySQL credentials không truyền sang Python/API runner. Không reset account hay tự cấp quyền.
+Lệnh đầu kiểm tra dataset offline. Lệnh sau kiểm tra backend đúng launcher/target, V1–V20 và grants, tạo backup post-V20 ngoài Git, rồi tạo dữ liệu qua API. Nhập DB password một lần trong lượt seed; employee passwords nhập riêng ở hidden prompt. MySQL credentials không truyền sang Python/API runner. Không reset account hay tự cấp quyền.
 
 ## Lỗi thường gặp
 
@@ -73,6 +73,8 @@ Lệnh đầu kiểm tra dataset offline. Lệnh sau kiểm tra backend đúng l
 
 ## Startup khác provisioning/migrations
 
-Startup không chạy seed, provisioning hoặc migration. Seed chỉ tạo account mẫu mới qua Staff API với ADMIN có quyền. Bootstrap account đầu tiên là CLI riêng. Không chạy lại controlled V2–V19 hoặc giả history. Mismatch cần rollout riêng với target guard, backup/restore và approval phù hợp. Không dùng script local như cấu hình production.
+Startup không chạy seed, provisioning hoặc migration. Seed chỉ tạo account mẫu mới qua Staff API với ADMIN có quyền. Bootstrap account đầu tiên là CLI riêng. Không chạy lại controlled V2–V20 hoặc giả history. Mismatch cần rollout riêng với target guard, backup/restore và approval phù hợp. Không dùng script local như cấu hình production.
 
 V19 rollout là thao tác riêng, không chạy bằng startup/seed: xem [runtime reconciliation](runtime-permission-reconciliation.md).
+
+Final V1: [rollout V19→V20](final-v1-authorization-rollout.md).

@@ -78,7 +78,7 @@ class SeedTests(unittest.TestCase):
     def test_backup_proof_requires_matching_target_dataset_and_hash(self):
         with tempfile.TemporaryDirectory() as directory:
             state=Path(directory);dump=state/'backup.sql';dump.write_text('offline fake backup only')
-            proof={'target':'jdbc:mysql://127.0.0.1:3306/computer_store_dev','prefix':'UATV1','history':19,
+            proof={'target':'jdbc:mysql://127.0.0.1:3306/computer_store_dev','prefix':'UATV1','history':20,
                    'datasetSha256':seed.hashlib.sha256(seed.DATASET.read_bytes()).hexdigest(),
                    'dump':str(dump),'sha256':seed.hashlib.sha256(dump.read_bytes()).hexdigest()}
             seed.write_json(state/'backup-proof.json',proof);seed.backup_proof(state,'UATV1')
@@ -87,11 +87,11 @@ class SeedTests(unittest.TestCase):
             proof['target']='other';seed.write_json(state/'backup-proof.json',proof)
             with self.assertRaisesRegex(seed.Blocked,'target/prefix/history'):seed.backup_proof(state,'UATV1')
     def test_complete_runtime_manifest_matches_frozen_approved_policy(self):
-        manifest=seed.REPO/'backend/src/main/resources/operations/runtime/v1/approved-grants.tsv'
+        manifest=seed.REPO/'backend/src/main/resources/operations/finalpolicy/v1/approved-grants.tsv'
         actual=(seed.REPO/'scripts/seed/required-grants.tsv').read_text().splitlines()
         self.assertEqual(actual,manifest.read_text().splitlines())
-        self.assertEqual(len(actual),76);self.assertEqual(len(set(actual)),76)
-        self.assertEqual(len({p.split('\t')[1] for p in actual}),53)
+        self.assertEqual(len(actual),81);self.assertEqual(len(set(actual)),81)
+        self.assertEqual(len({p.split('\t')[1] for p in actual}),57)
         self.assertIn('ADMIN\tINVENTORY_READ',actual);self.assertIn('SALES_STAFF\tINVENTORY_READ',actual)
         self.assertNotIn('WAREHOUSE_STAFF\tRETURN_READ',actual)
     def test_fake_endpoint_failure_never_leaks_response_data(self):

@@ -128,13 +128,59 @@ class PermissionPolicyMappingTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ROLE_READ", "PERMISSION_READ", "CUSTOMER_DEACTIVATE",
-            "PAYMENT_VOID", "REFUND_READ"})
-    void eachMistakenProvisionalDatabaseMappingRemainsDenied(String code) {
-        when(roles.getResultList()).thenReturn(List.of("ADMIN"));
+    @ValueSource(strings = {"PAYMENT_VOID", "REPORT_INVENTORY_READ", "REPORT_LOW_STOCK_READ"})
+    void eachMistakenFinalDeniedDatabaseMappingRemainsDeniedForEveryRole(String code) {
+        assertEquals(PermissionCode.Status.DENIED, PermissionCode.valueOf(code).status());
         when(permissions.getResultList()).thenReturn(List.of(code));
-        denied(() -> policy.requirePermission(code));
-        verify(permissions).getResultList();
+        for (var role : EmployeeRole.values()) {
+            when(roles.getResultList()).thenReturn(List.of(role.name()));
+            denied(() -> policy.requirePermission(code));
+        }
+        verify(permissions, times(EmployeeRole.values().length)).getResultList();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN:ROLE_READ", "ADMIN:PERMISSION_READ", "MANAGER:CUSTOMER_DEACTIVATE",
+            "MANAGER:REFUND_READ", "SALES_STAFF:REFUND_READ"})
+    void finalApprovedMappingsRequireExplicitGrantsAndTheRequiredRole(String mapping) {
+        var parts = mapping.split(":");
+        var role = EmployeeRole.valueOf(parts[0]);
+        var permission = PermissionCode.valueOf(parts[1]);
+        assertEquals(PermissionCode.Status.APPROVED, permission.status());
+        when(roles.getResultList()).thenReturn(List.of(role.name()));
+        when(permissions.getResultList()).thenReturn(List.of());
+        denied(() -> policy.requirePermissionForRole(permission, role));
+
+        when(permissions.getResultList()).thenReturn(List.of(permission.code()));
+        assertEquals(new CurrentActor(42L, "employee"), policy.requirePermissionForRole(permission, role));
+
+        when(roles.getResultList()).thenReturn(List.of(role == EmployeeRole.ADMIN ? "MANAGER" : "ADMIN"));
+        denied(() -> policy.requirePermissionForRole(permission, role));
+
+        when(roles.getResultList()).thenReturn(List.of(role.name()));
+        when(permissions.getResultList()).thenReturn(List.of());
+        denied(() -> policy.requirePermissionForRole(permission, role));
+        verify(permissions, times(4)).getResultList();
+    }
+
+    @Test void finalRefundReadPreservesOwnOrderAndOwnReturnScopeWithoutAdminWildcard() {
+        when(permissions.getResultList()).thenReturn(List.of("REFUND_READ"));
+        when(roles.getResultList()).thenReturn(List.of("SALES_STAFF"));
+        policy.requireSalesDocumentScope("REFUND_READ", 42L);
+        policy.requireSalesDocumentScope("REFUND_READ", 42L, 42L);
+        denied(() -> policy.requireSalesDocumentScope("REFUND_READ", 99L));
+        denied(() -> policy.requireSalesDocumentScope("REFUND_READ", 42L, 99L));
+        denied(() -> policy.requireSalesDocumentScope("REFUND_READ", 99L, 42L));
+        denied(() -> policy.requireSalesDocumentScope("REFUND_READ"));
+        for (String role : List.of("ADMIN", "WAREHOUSE_STAFF")) {
+            when(roles.getResultList()).thenReturn(List.of(role));
+            denied(() -> policy.requireSalesDocumentScope("REFUND_READ", 42L, 42L));
+        }
+        when(roles.getResultList()).thenReturn(List.of("MANAGER"));
+        policy.requireSalesDocumentScope("REFUND_READ", 99L, 100L);
+        policy.requireSalesDocumentScope("REFUND_READ", 42L, 42L);
+        when(permissions.getResultList()).thenReturn(List.of());
+        denied(() -> policy.requireSalesDocumentScope("REFUND_READ", 42L));
     }
 
     @Test
@@ -168,7 +214,7 @@ class PermissionPolicyMappingTest {
         verify(permissions, times(2)).getResultList();
     }
 
-    @Test void anonymousRequestsKeepSafe401ForEligibleProvisionalAndUnknownPolicies() throws Exception {
+    @Test void anonymousRequestsKeepSafe401ForApprovedDeniedAndUnknownPolicies() throws Exception {
         SecurityContextHolder.clearContext();
         for (String path : List.of("/fixture/policy/product", "/fixture/policy/refund", "/fixture/policy/unknown")) {
             mvc.perform(get(path).queryParam("permission", "CLIENT_SENTINEL"))
@@ -182,7 +228,7 @@ class PermissionPolicyMappingTest {
         verifyNoInteractions(users, entities);
     }
 
-    @Test void unmappedProvisionalAndUnknownPoliciesAllKeepTheSameSafe403Contract() throws Exception {
+    @Test void unmappedAndUnknownPoliciesAllKeepTheSameSafe403Contract() throws Exception {
         when(roles.getResultList()).thenReturn(List.of("ADMIN"));
         for (String route : List.of("product", "refund", "unknown")) {
             when(permissions.getResultList()).thenReturn(List.of("UNLISTED_PERMISSION"));

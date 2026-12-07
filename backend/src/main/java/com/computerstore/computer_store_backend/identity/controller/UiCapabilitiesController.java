@@ -16,6 +16,7 @@ public class UiCapabilitiesController {
     private static final List<PermissionCode> UI_CODES = List.of(
             CATEGORY_READ, CATEGORY_CREATE, CATEGORY_UPDATE, CATEGORY_DEACTIVATE,
             PRODUCT_READ, PRODUCT_CREATE, PRODUCT_PRICE_UPDATE, SUPPLIER_READ, CUSTOMER_READ,
+            CUSTOMER_DEACTIVATE,
             INVENTORY_READ, INVENTORY_LEDGER_READ, PURCHASE_READ, PURCHASE_CREATE,
             SALE_READ, SALE_CREATE, SALE_UPDATE, SALE_CONFIRM, SALE_COMPLETE, SALE_CANCEL,
             RETURN_READ, RETURN_CREATE, RETURN_UPDATE, RETURN_CONFIRM, RETURN_CANCEL,
@@ -42,14 +43,16 @@ public class UiCapabilitiesController {
     public UiCapabilities capabilities() {
         var access = roles.resolveCurrent();
         var codes = staffManagement && access.roles().contains(EmployeeRole.ADMIN)
-                ? Stream.concat(UI_CODES.stream(), Stream.of(EMPLOYEE_READ)) : UI_CODES.stream();
-        if (payment) codes = Stream.concat(codes, Stream.of(PAYMENT_READ, PAYMENT_CREATE));
+                ? Stream.concat(UI_CODES.stream(), Stream.of(EMPLOYEE_READ, ROLE_READ, PERMISSION_READ)) : UI_CODES.stream();
+        if (payment) codes = Stream.concat(codes, Stream.of(PAYMENT_READ, PAYMENT_CREATE, REFUND_READ));
         if (inventoryWorkflows) codes = Stream.concat(codes, INVENTORY_WORKFLOW_CODES.stream());
         if (revenueReports && access.roles().contains(EmployeeRole.MANAGER)) {
             codes = Stream.concat(codes, Stream.of(REPORT_REVENUE_READ, REPORT_SALES_READ));
         }
         return new UiCapabilities(codes
-                .filter(code -> code.status() == PermissionCode.Status.ELIGIBLE_PROPOSED)
+                .filter(code -> code.status() == PermissionCode.Status.APPROVED)
+                .filter(code -> (code != ROLE_READ && code != PERMISSION_READ) || access.roles().contains(EmployeeRole.ADMIN))
+                .filter(code -> code != CUSTOMER_DEACTIVATE || access.roles().contains(EmployeeRole.MANAGER))
                 .filter(code -> code != ADJUSTMENT_REJECT || access.roles().contains(EmployeeRole.MANAGER))
                 .filter(code -> code != ADJUSTMENT_CANCEL || access.roles().contains(EmployeeRole.WAREHOUSE_STAFF))
                 .filter(code -> code != RETURN_CONFIRM || access.roles().contains(EmployeeRole.MANAGER))

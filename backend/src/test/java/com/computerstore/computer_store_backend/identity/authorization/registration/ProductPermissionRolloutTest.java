@@ -25,7 +25,7 @@ class ProductPermissionRolloutTest {
         for (Entry entry : catalog) {
             var code = PermissionCode.fromCode(entry.code()).orElseThrow();
             assertEquals(PermissionCode.Module.PRODUCT, code.module());
-            assertEquals(PermissionCode.Status.ELIGIBLE_PROPOSED, code.status());
+            assertEquals(PermissionCode.Status.APPROVED, code.status());
         }
         assertThrows(UnsupportedOperationException.class, () -> catalog.removeFirst());
         assertThrows(UnsupportedOperationException.class, () -> grants.clear());

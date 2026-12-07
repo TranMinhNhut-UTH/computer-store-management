@@ -21,8 +21,8 @@ const contacts = [
   ['address', 'Địa chỉ', 500],
   ['notes', 'Ghi chú'],
 ]
-const titles = { detail: 'Chi tiết khách hàng', create: 'Thêm khách hàng', edit: 'Sửa khách hàng' }
-const permissions = { create: 'CUSTOMER_CREATE', edit: 'CUSTOMER_UPDATE' }
+const titles = { detail: 'Chi tiết khách hàng', create: 'Thêm khách hàng', edit: 'Sửa khách hàng', deactivate: 'Ngừng sử dụng khách hàng' }
+const permissions = { create: 'CUSTOMER_CREATE', edit: 'CUSTOMER_UPDATE', deactivate: 'CUSTOMER_DEACTIVATE' }
 
 function errorText(error) {
   switch (error.status) {
@@ -30,7 +30,7 @@ function errorText(error) {
     case 401: return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
     case 403: return 'Tài khoản hiện không có quyền thực hiện thao tác này.'
     case 404: return 'Không tìm thấy khách hàng.'
-    case 409: return 'Mã khách hàng đã được sử dụng.'
+    case 409: return 'Mã khách hàng đã được sử dụng hoặc trạng thái hiện tại không cho phép thao tác.'
     case 0: return 'Không thể kết nối đến máy chủ.'
     default: return 'Chưa thể xử lý yêu cầu. Vui lòng thử lại.'
   }
@@ -152,6 +152,16 @@ export function CustomerPage({ client = customerClient }) {
     finally { pending.current = false; setSaving(false) }
   }
 
+  async function deactivate() {
+    if (pending.current || !allowed('deactivate') || !dialog?.record) return
+    pending.current = true; setSaving(true); setFailure(null)
+    try {
+      await client.deactivate(dialog.record.id); setDialog(null); setList({ loading: true })
+      setNotice('Đã ngừng sử dụng khách hàng. Lịch sử giao dịch được giữ nguyên.'); setReload(x => x + 1)
+    } catch (error) { setFailure(error) }
+    finally { pending.current = false; setSaving(false) }
+  }
+
   const action = dialog?.action
   function fieldError(key) {
     return validation[key] || (failure?.fields?.includes(key) ? 'Giá trị chưa hợp lệ.' : undefined)
@@ -186,6 +196,7 @@ export function CustomerPage({ client = customerClient }) {
               <td className="category-timestamps"><time dateTime={item.updatedAt}>{formatVietnameseDate(item.updatedAt, { withTime: true })}</time></td>
               <td><div className="category-row-actions">
                 <Button variant="secondary" aria-label={`Xem ${item.code}`} onClick={() => open('detail', item.id)}>Xem</Button>
+                {item.active && allowed('deactivate') && <Button variant="danger" aria-label={`Ngừng sử dụng ${item.code}`} onClick={() => open('deactivate', item.id)}>Ngừng sử dụng</Button>}
                 {allowed('edit') && <Button variant="secondary" aria-label={`Sửa ${item.code}`} onClick={() => open('edit', item.id)}>Sửa</Button>}
               </div></td>
             </tr>)}</tbody>
@@ -198,6 +209,11 @@ export function CustomerPage({ client = customerClient }) {
       busy={saving} ready={!dialog.loading} onClose={close}>
       {dialog.loading && <LoadingState label="Đang tải khách hàng…" />}
       {failure && <p role="alert" className="message message-error">{errorText(failure)}</p>}
+      {action === 'deactivate' && record && <>
+        <p>Ngừng sử dụng {record.code} — {record.fullName}? Khách hàng vẫn được lưu trong bộ lọc ngừng sử dụng và lịch sử giao dịch được bảo toàn. Không thể chọn khách hàng này cho giao dịch mới.</p>
+        <footer><Button variant="secondary" disabled={saving} onClick={close}>Quay lại</Button>
+          <Button variant="danger" loading={saving} onClick={deactivate} disabled={[401, 403, 404, 409].includes(failure?.status)}>Xác nhận ngừng sử dụng</Button></footer>
+      </>}
       {action === 'detail' && record && <>
         <dl>{fields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{record[key]}</dd></div>)}
           {contacts.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{record.contact?.[key] || '—'}</dd></div>)}

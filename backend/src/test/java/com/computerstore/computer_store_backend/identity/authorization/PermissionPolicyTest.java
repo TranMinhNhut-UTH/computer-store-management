@@ -18,7 +18,7 @@ class PermissionPolicyTest {
     @ParameterizedTest @EnumSource(PermissionCode.class)
     void mappedCodesStillRequireCatalogEligibility(PermissionCode permission) {
         access(Set.of(EmployeeRole.ADMIN), Set.of(permission.code()));
-        if (permission.status() == PermissionCode.Status.PROVISIONAL_DENY) {
+        if (permission.status() == PermissionCode.Status.DENIED) {
             denied(() -> policy.requirePermission(permission.code()));
         } else {
             assertSame(actor, policy.requirePermission(permission.code()));

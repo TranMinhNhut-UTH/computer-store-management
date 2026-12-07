@@ -56,7 +56,7 @@ class CustomerServiceTest {
     @Test void listEscapesWildcardsAndUsesStablePagination() {
         var page = PageRequest.of(0, 20, Sort.by("fullName", "id"));
         when(repo.search("%x!%!_!!%", false, page)).thenReturn(new PageImpl<>(List.of(customer())));
-        when(policy.availableActions(CUSTOMER_READ, CUSTOMER_CREATE, CUSTOMER_UPDATE))
+        when(policy.availableActions(CUSTOMER_READ, CUSTOMER_CREATE, CUSTOMER_UPDATE, CUSTOMER_DEACTIVATE))
                 .thenReturn(List.of("CUSTOMER_UPDATE"));
         var result = service.list(" x%_! ", false, 0, 20);
         assertEquals(List.of("CUSTOMER_UPDATE"), result.allowedActions());
@@ -125,4 +125,13 @@ class CustomerServiceTest {
     private static void assertCode(ErrorCode expected, Runnable call) {
         assertEquals(expected, assertThrows(BusinessException.class, call::run).code());
     }
+    @Test void deactivateUsesManagerGateSharedRowLockAndExactUtcWithoutErasingHistory() {
+        var row=customer();row.setActive(true);row.setPhone("000-fake");
+        when(repo.findForUpdate(ID)).thenReturn(java.util.Optional.of(row));
+        var result=service.deactivate(Long.toString(ID));
+        verify(policy).requirePermissionForRole(CUSTOMER_DEACTIVATE,com.computerstore.computer_store_backend.identity.authorization.EmployeeRole.MANAGER);
+        verify(repo).findForUpdate(ID);assertFalse(result.active());assertEquals(NOW,row.getUpdatedAt());assertEquals(CREATED,row.getCreatedAt());assertEquals("000-fake",row.getPhone());
+        assertCode(ErrorCode.BUSINESS_CONFLICT,()->service.deactivate(Long.toString(ID)));
+    }
+
 }

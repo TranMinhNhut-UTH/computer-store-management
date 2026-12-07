@@ -1,3 +1,4 @@
+import { RefundPanel } from '../payments/RefundPanel.jsx'
 import { useRef, useState } from 'react'
 import { salesReturnsClient } from '../../api/salesReturns.js'
 import { Button } from '../../components/ui/Button.jsx'
@@ -184,6 +185,7 @@ export function SalesReturnsPanel({ order, permissions = [], client = salesRetur
         {selected.status === 'DRAFT' && can('CANCEL')
           && selected.allowedActions.includes('RETURN_CANCEL') && <Button variant="secondary" disabled={loading}
             onClick={() => { setCancelReason(''); setFailure(null); setMode('cancel') }}>Hủy phiếu nháp</Button>}
+        <RefundPanel orderId={order.id} returnId={selected.id} permissions={permissions} refreshKey={selected.status} />
         <Button variant="ghost" disabled={loading} onClick={() => setMode('list')}>Quay lại danh sách</Button>
       </>}
       {(mode === 'add-item' || mode === 'edit-item') && <form onSubmit={save}>

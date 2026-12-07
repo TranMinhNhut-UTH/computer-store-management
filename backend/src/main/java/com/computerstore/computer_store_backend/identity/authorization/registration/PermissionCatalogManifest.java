@@ -44,7 +44,7 @@ public final class PermissionCatalogManifest {
             }
             var permission = PermissionCode.fromCode(code).orElseThrow(
                     () -> new IllegalArgumentException("Permission code is not in the current catalog."));
-            if (permission.status() != PermissionCode.Status.ELIGIBLE_PROPOSED) {
+            if (permission.status() != PermissionCode.Status.APPROVED) {
                 throw new IllegalArgumentException("Provisional permissions cannot be registered.");
             }
             if (!codes.add(code)) throw new IllegalArgumentException("Manifest contains duplicate permission codes.");

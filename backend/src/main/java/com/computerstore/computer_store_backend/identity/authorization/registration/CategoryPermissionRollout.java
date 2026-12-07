@@ -18,7 +18,7 @@ public final class CategoryPermissionRollout {
             Objects.requireNonNull(role);
             Objects.requireNonNull(permission);
             if (permission.module() != PermissionCode.Module.CATEGORY
-                    || permission.status() != PermissionCode.Status.ELIGIBLE_PROPOSED
+                    || permission.status() != PermissionCode.Status.APPROVED
                     || role == EmployeeRole.ADMIN
                     || (role != EmployeeRole.MANAGER && permission != PermissionCode.CATEGORY_READ)) {
                 throw new IllegalArgumentException("Grant is outside the selected Category V1 policy.");

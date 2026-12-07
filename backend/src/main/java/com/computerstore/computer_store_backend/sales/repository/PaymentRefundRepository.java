@@ -22,4 +22,17 @@ public interface PaymentRefundRepository extends JpaRepository<PaymentRefund, Lo
 
     @Query("select sum(i.unitRefundAmount * i.quantity) from SalesReturnItem i where i.salesReturn.id = :returnId")
     BigDecimal sumReturnValue(@Param("returnId") long returnId);
+    @Query(value="""
+        select r from PaymentRefund r join fetch r.payment p join fetch p.order o
+        left join fetch r.salesReturn sr left join sr.createdBy creator
+        where o.id=:orderId and (:returnId is null or sr.id=:returnId)
+        and (:actorId is null or sr.id is null or creator.id=:actorId)
+        """,countQuery="""
+        select count(r) from PaymentRefund r join r.payment p left join r.salesReturn sr left join sr.createdBy creator
+        where p.order.id=:orderId and (:returnId is null or sr.id=:returnId)
+        and (:actorId is null or sr.id is null or creator.id=:actorId)
+        """)
+    org.springframework.data.domain.Page<PaymentRefund> readHistory(@Param("orderId") long orderId,
+        @Param("returnId") Long returnId,@Param("actorId") Long actorId,org.springframework.data.domain.Pageable pageable);
+
 }

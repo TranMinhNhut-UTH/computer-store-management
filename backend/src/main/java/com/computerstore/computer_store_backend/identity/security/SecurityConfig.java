@@ -123,17 +123,18 @@ public class SecurityConfig {
                     }
                     if (customerReleased) {
                         authorize.requestMatchers(HttpMethod.GET, "/api/v1/customers", "/api/v1/customers/{id}").authenticated()
-                                .requestMatchers(HttpMethod.POST, "/api/v1/customers").authenticated()
+                                .requestMatchers(HttpMethod.POST, "/api/v1/customers", "/api/v1/customers/{id}/deactivate").authenticated()
                                 .requestMatchers(HttpMethod.PUT, "/api/v1/customers/{id}").authenticated();
                     }
                     if (staffManagement) {
+                        authorize.requestMatchers(HttpMethod.GET, "/api/v1/roles", "/api/v1/permissions").authenticated();
                         authorize.requestMatchers(HttpMethod.GET, "/api/v1/employees", "/api/v1/employees/{id}").authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/employees", "/api/v1/employees/{id}/lock",
                                         "/api/v1/employees/{id}/unlock").authenticated()
                                 .requestMatchers(HttpMethod.PUT, "/api/v1/employees/{id}", "/api/v1/employees/{id}/roles").authenticated();
                     }
                     if (payment) {
-                        authorize.requestMatchers(HttpMethod.GET, "/api/v1/sales-orders/{id}/payments").authenticated()
+                        authorize.requestMatchers(HttpMethod.GET, "/api/v1/sales-orders/{id}/payments", "/api/v1/sales-orders/{id}/refunds", "/api/v1/sales-orders/{id}/returns/{returnId}/refunds").authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/sales-orders/{id}/payments").authenticated();
                     }
                     if (revenueReports) {
