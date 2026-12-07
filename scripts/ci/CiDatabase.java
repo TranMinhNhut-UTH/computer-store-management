@@ -1,3 +1,4 @@
+import com.computerstore.computer_store_backend.operations.runtime.v1.V19__reconcile_foundational_permissions;
 import com.mysql.cj.jdbc.MysqlDataSource;
 import java.nio.file.*;
 import java.security.SecureRandom;
@@ -29,11 +30,11 @@ class CiDatabase {
         }
         source.setURL(jdbc + "?sslMode=DISABLED&allowPublicKeyRetrieval=true");
         var flyway=Flyway.configure().dataSource(source).locations(DemoDatabase.LOCATIONS)
-                .createSchemas(false).cleanDisabled(true).baselineOnMigrate(false).outOfOrder(false).target("18").load();
-        check(flyway.migrate().migrationsExecuted==8);
+                .createSchemas(false).cleanDisabled(true).baselineOnMigrate(false).outOfOrder(false).javaMigrations(new V19__reconcile_foundational_permissions()).target("19").load();
+        check(flyway.migrate().migrationsExecuted==9);
         flyway.validate();
         check(Arrays.stream(flyway.info().applied()).map(m->m.getVersion().getVersion()).toList()
-                .equals(List.of("1","12","13","14","15","16","17","18")));
+                .equals(List.of("1","12","13","14","15","16","17","18","19")));
         String password=random(), appPassword=random();
         try(var c=source.getConnection()) {
             DemoDatabase.seed(c,new BCryptPasswordEncoder().encode(password));
@@ -54,7 +55,7 @@ class CiDatabase {
         Files.writeString(proof,"{\"schema\":\"csm_ci\",\"jdbc\":\""+jdbc+"\",\"runId\":\""+runId+"\",\"baseUrl\":\"http://127.0.0.1:18082\"}");
         Files.writeString(Path.of(System.getenv("GITHUB_ENV")),"CSM_TEST_PASSWORD="+password+"\nCI_APP_DB_PASSWORD="+appPassword
                 +"\nCSM_CI_ATTESTATION="+proof+"\n",StandardOpenOption.APPEND);
-        System.out.println("PASS: isolated csm_ci, eight truthful migrations, exact grants and reference-only fixtures.");
+        System.out.println("PASS: isolated csm_ci, nine truthful migrations, exact grants and reference-only fixtures.");
     }
     private static String random() { byte[] b=new byte[24];new SecureRandom().nextBytes(b);return HexFormat.of().formatHex(b); }
     private static void check(boolean valid) { if(!valid) throw new IllegalStateException("Unexpected isolated CI bootstrap state"); }

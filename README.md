@@ -26,7 +26,7 @@ Backend là một ứng dụng triển khai chung, chia module theo nghiệp v�
 | Stocktake và Adjustment | Snapshot/đếm, đề xuất, duyệt, từ chối/kiểm kê lại và hủy theo scope; restriction SKU và movement trong transaction. |
 | Revenue Reports | Gross/return/net revenue và sold/returned/net quantity từ writer Sales/Return thật, kỳ Việt Nam và UTC. Cash refund không trừ doanh thu lần thứ hai. |
 
-Các luồng tích hợp trên có kiểm chứng HTTP/MySQL cô lập; xem [evidence tích hợp](docs/integrated-release-acceptance.md). Demo-ready không đồng nghĩa target-release-ready: môi trường đích cần history/grants đúng V1–V18, backup/restore và acceptance riêng. Các feature gates chưa nghiệm thu vẫn mặc định tắt. Không bật Flyway startup trên database đã có dữ liệu.
+Các luồng tích hợp trên có kiểm chứng HTTP/MySQL cô lập; xem [evidence tích hợp](docs/integrated-release-acceptance.md). Demo-ready không đồng nghĩa target-release-ready: môi trường đích cần history/grants đúng V1–V19, backup/restore và acceptance riêng. Các feature gates chưa nghiệm thu vẫn mặc định tắt. Không bật Flyway startup trên database đã có dữ liệu.
 
 ## Vai trò và quyền
 
@@ -43,44 +43,42 @@ Policy Sales/Return đã duyệt 05/12/2026: Manager xử lý chéo chứng từ
 
 ## Chạy trên máy phát triển
 
-Chuẩn bị JDK 21, Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm và MySQL 8.0 chạy cục bộ trên cổng 3306. Backend dùng Maven Wrapper có sẵn. Cần schema phát triển `computer_store_dev` đã được chuẩn bị đúng phiên bản và một tài khoản nhân viên CSM hiện có để đăng nhập.
+Chuẩn bị JDK 21, Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm, Python 3.10+ và MySQL 8.0 tại `127.0.0.1:3306`. Dùng Maven Wrapper có sẵn. Database `computer_store_dev` phải có **V1–V19 SUCCESS đúng checksum** và tài khoản CSM hiện có; startup không tự tạo schema, account hoặc grants.
 
-Mở hai cửa sổ PowerShell tại thư mục gốc của repository.
-
-**Cửa sổ backend**
+Mở hai PowerShell terminal tại thư mục clone của repository:
 
 ```powershell
-Set-Location backend
-$csmDbSecret = $null
-try {
-    $env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/computer_store_dev'
-    $env:DB_USERNAME = Read-Host 'Tên người dùng MySQL local'
-    $csmDbSecret = Read-Host 'Mật khẩu MySQL local' -AsSecureString
-    if ([string]::IsNullOrWhiteSpace($env:DB_USERNAME) -or $csmDbSecret.Length -eq 0) {
-        throw 'Cần nhập thông tin kết nối MySQL local.'
-    }
-    $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $csmDbSecret).Password
-    .\mvnw.cmd spring-boot:run '-Dspring-boot.run.arguments=--server.address=127.0.0.1 --server.port=8080 --spring.flyway.enabled=false --spring.jpa.hibernate.ddl-auto=validate'
-} finally {
-    Remove-Item Env:DB_URL, Env:DB_USERNAME, Env:DB_PASSWORD -ErrorAction SilentlyContinue
-    if ($csmDbSecret) { $csmDbSecret.Dispose() }
-}
+# Terminal 1: lần đầu hoặc sau khi cập nhật backend; nhập MySQL credentials ẩn
+.\scripts\dev\start-backend.ps1 -Build
 ```
-
-**Cửa sổ frontend**
 
 ```powershell
-Set-Location frontend
-npm.cmd ci
-if ($LASTEXITCODE -ne 0) { throw 'Cài dependency frontend thất bại.' }
-npm.cmd run dev
+# Terminal 2: lần đầu hoặc khi package-lock thay đổi
+.\scripts\dev\start-frontend.ps1 -Install
 ```
 
-Mở <http://localhost:5173> để đăng nhập. Kiểm tra backend tại <http://127.0.0.1:8080/api/health> và proxy tại <http://localhost:5173/api/health>. Cả hai trả HTTP 200 và nội dung `Computer Store API is running`. Dừng mỗi tiến trình bằng `Ctrl+C`. Xem [hướng dẫn chạy local](docs/local-development-guide.md) để xử lý lỗi khởi động.
+Khởi động lại bằng các lệnh trên **bỏ `-Build` / `-Install`** khi artifact/dependencies vẫn phù hợp source. Backend kiểm tra read-only target/history, giữ Hibernate `validate`, Flyway tắt và bật bốn gates Staff/Payment/Revenue/Inventory workflows chỉ trong process local. Production defaults không đổi.
+
+Mở <http://localhost:5173>, đăng nhập bằng employee account hiện có. Backend health: <http://127.0.0.1:8080/api/health>. `Ctrl+C` dừng từng terminal; không xóa dữ liệu.
+
+Dữ liệu mẫu UAT được tạo bằng API và có backup bắt buộc, không reset dữ liệu cũ:
+
+```powershell
+# Terminal 3: dry-run offline, không credentials/DB/HTTP
+.\scripts\seed\seed-uat.ps1
+# Sau khi đọc hướng dẫn và dừng các thao tác ghi khác:
+.\scripts\seed\seed-uat.ps1 -Apply
+# Chỉ khi cần tiếp tục lần đã gián đoạn, giữ nguyên prefix/manifest:
+.\scripts\seed\seed-uat.ps1 -Apply -Resume
+```
+
+Xem [local development](docs/local-development-guide.md) và [dataset/seed safety](scripts/seed/README.md). Dataset gồm 6 employee actors (2 account cũ + 4 mới), 8 categories, 40 products, 6 suppliers, 20 customers và chứng từ thật từ workflow API. Password nhập tại terminal, không có password mặc định trong Git.
 
 ### Lưu ý cơ sở dữ liệu
 
-- Khi chạy ứng dụng, giữ Flyway ở trạng thái tắt và Hibernate ở `ddl-auto=validate`. Backend hiện tại cần schema đã áp dụng V12 cho cơ chế thu hồi phiên.
+[V19 runtime reconciliation và lệnh rollout](docs/runtime-permission-reconciliation.md): bổ sung 11 codes / 17 foundational pairs; không tự migrate bằng startup/seed.
+
+- Khi chạy ứng dụng, giữ Flyway ở trạng thái tắt và Hibernate ở `ddl-auto=validate`. Local development/UAT hiện tại yêu cầu V1–V19 đúng history/checksum; V12 phục vụ thu hồi phiên và V13 bổ sung bảng rejection cho Adjustment.
 - Nếu schema thiếu migration hoặc lịch sử không khớp, dừng khởi động và đối chiếu runbook. Việc áp dụng migration là bước riêng, cần xác minh đích, lịch sử, backup và các điều kiện của runbook trước khi thực thi.
 - Giữ thông tin kết nối trong môi trường tiến trình. Dùng CLI riêng khi cần cấp tài khoản phát triển. Xem [runbook V12](docs/session-revocation-rollout.md), [rollout phân quyền](docs/authorization-runtime-permission-rollout.md) và [hướng dẫn cấp ADMIN đầu tiên](docs/local-admin-bootstrap.md).
 
@@ -98,7 +96,7 @@ Tài liệu chính gồm [phạm vi V1](docs/project-scope.md), [yêu cầu](doc
 
 - [Postman/Newman](postman/README.md): import collection/environment không chứa secrets; chỉ chạy mutation suite trên demo/test đã xác minh cô lập. Runner tạo CLI/JSON/JUnit reports đã loại password/cookies/CSRF. Không dùng raw Newman JSON làm artifact.
 - Push `main`, PR vào `main` hoặc `workflow_dispatch` chạy [CSM CI](.github/workflows/ci.yml). Backend Windows/JDK 21 chạy toàn bộ unit + native disposable MySQL IT, không bỏ IT vì launcher named pipe. Frontend Linux/Node 24.20.0 dùng Vitest điều phối **toàn bộ suite node:test hiện có**, xuất cả JUnit Vitest và JUnit từng test, rồi build production.
-- API job Linux dùng MySQL 8.0.46 service riêng và bootstrap có target guard/actual grants, chạy Newman với tài khoản/password ngẫu nhiên. History trung thực V1/V12–V18, không sửa/bypass V2–V11. Không truy cập database development.
+- API job Linux dùng MySQL 8.0.46 service riêng và bootstrap có target guard/actual grants, chạy Newman với tài khoản/password ngẫu nhiên. History trung thực V1/V12–V19, không sửa/bypass V2–V11. Không truy cập database development.
 - Trong trang Actions → run → Artifacts: `backend-test-reports`, `frontend-test-reports`, `newman-reports`. Chỉ khi backend/frontend/API đều PASS mới có `csm-release-candidate` gồm backend JAR và frontend dist. `*-build-input` là artifact trung gian cho CI, không phải bản phát hành đã nghiệm thu.
 - CI kiểm thử và đóng gói; **chưa có CD/deploy tự động**, chưa tạo GitHub Release theo tag. Rollout môi trường thật vẫn cần approval, backup/restore và acceptance riêng. Workflow dùng `contents: read`; không có quyền ghi/deploy hoặc production secrets.
 - Chạy frontend CI local: `cd frontend`, `npm ci`, `npm test`, `npm run build`. Lệnh `npm run test:node` vẫn chạy trực tiếp suite hiện có. Xem giới hạn dependency upstream của Newman trong README Postman; không tuyên bố không còn advisory.

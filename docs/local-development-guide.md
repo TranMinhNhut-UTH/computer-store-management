@@ -1,81 +1,78 @@
-# Run CSM locally on Windows
+# Chạy CSM development/UAT trên Windows
 
-Use two PowerShell terminals, one for Spring Boot and one for React/Vite.
+Các lệnh chạy tại thư mục clone repository, không phụ thuộc đường dẫn máy cá nhân. Đây là development `computer_store_dev`, khác persistent demo trong [demo-runbook](demo-runbook.md).
 
-## Prerequisites
+## Điều kiện
 
-- JDK 21. Check `java -version` and `javac -version`.
-- The repository's `backend\mvnw.cmd` installs Maven 3.10.0 on first use. Check it with `.\mvnw.cmd -v` from `backend`.
-- Node.js `^22.22.2 || ^24.15.0 || >=26.0.0` and npm. Check `node -v` and `npm.cmd -v`.
-- MySQL 8.0 listening on `127.0.0.1:3306`, an existing migrated `computer_store_dev` schema for the branch, and local MySQL credentials. Browser sign-in uses an existing CSM employee account.
+- Windows PowerShell 5.1+ hoặc PowerShell 7, JDK 21 (`java -version`, `javac -version`). Maven Wrapper trong `backend`; lần đầu cần Internet tải dependencies.
+- Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm (`node -v`, `npm.cmd -v`).
+- Python 3.10+ (`python --version`) cho seed; không cần pip packages.
+- MySQL 8.0 trên **127.0.0.1:3306/computer_store_dev**; V1–V19 SUCCESS đúng checksum. Có `app_user.session_version` và bảng `inventory_adjustment_rejection`. Rollout là thao tác riêng, không phải startup.
+- MySQL credentials và employee credentials CSM là hai loại khác nhau. Admin/Manager hiện có được giữ nguyên; không có password mặc định trong scripts.
 
-## Start the backend
-
-Use a dedicated terminal. The password prompt hides input and passes the password through the process environment for the duration of the run.
-
-```powershell
-Set-Location 'C:\Code\computer-store-management\backend'
-
-try {
-    $env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/computer_store_dev'
-    $env:DB_USERNAME = Read-Host 'Local MySQL username'
-    $csmDbSecret = Read-Host 'Local MySQL password' -AsSecureString
-    if ([string]::IsNullOrWhiteSpace($env:DB_USERNAME) -or $csmDbSecret.Length -eq 0) {
-        throw 'Enter your local MySQL username and password.'
-    }
-    $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $csmDbSecret).Password
-
-    $env:SPRING_FLYWAY_ENABLED = 'false'
-    $env:SPRING_JPA_HIBERNATE_DDLAUTO = 'validate'
-    $env:SERVER_ADDRESS = '127.0.0.1'
-    $env:SERVER_PORT = '8080'
-    .\mvnw.cmd spring-boot:run
-} finally {
-    Remove-Item Env:DB_URL, Env:DB_USERNAME, Env:DB_PASSWORD, Env:SPRING_FLYWAY_ENABLED, `
-        Env:SPRING_JPA_HIBERNATE_DDLAUTO, Env:SERVER_ADDRESS, Env:SERVER_PORT -ErrorAction SilentlyContinue
-    if ($csmDbSecret) { $csmDbSecret.Dispose() }
-}
-```
-
-Keep passwords out of source files, shell arguments, and shared logs.
-
-## Start the frontend
+## Backend — terminal 1
 
 ```powershell
-Set-Location 'C:\Code\computer-store-management\frontend'
-npm.cmd ci
-if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
-npm.cmd run dev
+.\scripts\dev\start-backend.ps1 -Build
 ```
 
-Run `npm.cmd ci` on first setup and after changes to `package-lock.json`. On a routine restart, run `npm.cmd run dev` alone.
+`-Build` chạy Maven package **có tests**, sau đó dùng JAR vừa build. Nếu test cần native MySQL, cấu hình tools theo CI/test conventions. Rebuild sau thay đổi source/pull. Với JAR hiện tại đã build:
 
-## Verify, stop, and restart
+```powershell
+.\scripts\dev\start-backend.ps1
+```
 
-- Open <http://localhost:5173> and sign in with an existing employee account.
-- From another PowerShell terminal, run both checks below. Each should return `Computer Store API is running`. The second also verifies the Vite `/api` proxy.
+Nhập MySQL username và password qua secure prompt. Script cố định `DB_URL=jdbc:mysql://127.0.0.1:3306/computer_store_dev`, cấp `DB_USERNAME`/`DB_PASSWORD` qua environment trong process, khôi phục environment khi thoát. Không dùng password trong CLI/files/logs. Không chạy với PowerShell transcript hoặc chia sẻ raw terminal logs.
 
-  ```powershell
-  Invoke-RestMethod 'http://127.0.0.1:8080/api/health'
-  Invoke-RestMethod 'http://localhost:5173/api/health'
-  ```
+Script kiểm tra target/history/schema read-only trước startup, bind loopback 8080, Flyway **false**, Hibernate **validate**. Bốn cấu hình local: `csm.staff-management.enabled`, `csm.payment.enabled`, `csm.revenue-reports.enabled`, `csm.inventory-workflows.enabled` đều `true`. Production defaults và grants không đổi. Không load cấu hình Staff/demo cũ: gates truyền rõ vào process hiện tại.
 
-- Press `Ctrl+C` in each server's terminal to stop it. If Windows asks to terminate the batch job, confirm. Restart the backend by rerunning its block and entering the credentials again. Restart Vite with `npm.cmd run dev` in `frontend`.
+## Frontend — terminal 2
 
-## Common startup errors
+```powershell
+.\scripts\dev\start-frontend.ps1 -Install
+```
 
-| Symptom | What to check |
-|---|---|
-| Maven reports `invalid target release` or Java is missing | Use JDK 21 and check that `java -version` and `.\mvnw.cmd -v` both report Java 21. |
-| MySQL connection refused, access denied, or unknown database | Check the local MySQL service and port 3306, re-enter the MySQL credentials, and confirm `computer_store_dev` exists. |
-| Hibernate reports missing tables or schema validation fails | Check that the schema matches the branch. Keep `ddl-auto=validate` and use the rollout documentation to investigate. |
-| Port 8080 or 5173 is already in use | Run `Get-NetTCPConnection -State Listen -LocalPort 8080,5173` and stop the old CSM process from its own terminal. Vite uses a strict port and proxies to 8080. |
-| Vite loads but login shows a connection error | Check both health URLs. If direct health works, use `http://localhost:5173` and confirm Vite is running from this repository's `frontend` directory. |
+`-Install` chạy `npm ci`. Restart khi lockfile không đổi:
 
-## Manual provisioning and migrations
+```powershell
+.\scripts\dev\start-frontend.ps1
+```
 
-Normal startup uses an already migrated schema with Flyway disabled and Hibernate validation enabled. The integrated backend requires V12 for session revocation. Use the relevant rollout guide to investigate a history mismatch and keep controlled migrations out of routine startup.
+Mở <http://localhost:5173>, đăng nhập account CSM hiện có. ADMIN quản lý Staff, không phải wildcard nghiệp vụ. MANAGER có scope theo grants server.
 
-- Account provisioning uses separate opt-in CLIs. See [first ADMIN bootstrap](local-admin-bootstrap.md) or [local MANAGER provisioning](local-manager-provisioning.md) when explicitly needed.
-- Migration operations require a separately approved execution, a verified backup, and history checks. See the [Category and Product permission rollout](authorization-runtime-permission-rollout.md) and [Supplier rollout](supplier-runtime-activation.md).
-- `csm.payment.enabled` and `csm.revenue-reports.enabled` default to `false`. Check the [release tracker](release-tracker.md#điều-kiện-bật-release) for the actor, grant and workflow conditions before enabling either feature. Refund has no standalone HTTP switch.
+## Kiểm tra, dừng, restart
+
+```powershell
+Invoke-RestMethod 'http://127.0.0.1:8080/api/health'
+Invoke-RestMethod 'http://localhost:5173/api/health'
+```
+
+Cả hai trả `Computer Store API is running`. Kiểm tra đăng nhập/navigation theo role. `Ctrl+C` tại từng terminal để dừng process của script; chạy lại lệnh và nhập credentials để restart. Không đóng MySQL service hoặc kill tất cả Java processes.
+
+## Dữ liệu mẫu
+
+Đọc [seed README](../scripts/seed/README.md), giữ backend/frontend chạy. Đóng các cửa sổ/người dùng đang ghi dữ liệu; giữ quiescent đến khi seed/đối soát xong. Terminal 3:
+
+```powershell
+.\scripts\seed\seed-uat.ps1
+.\scripts\seed\seed-uat.ps1 -Apply
+```
+
+Lệnh đầu kiểm tra dataset offline. Lệnh sau kiểm tra backend đúng launcher/target, V1–V19 và grants, tạo backup post-V19 ngoài Git, rồi tạo dữ liệu qua API. Nhập DB password một lần trong lượt seed; employee passwords nhập riêng ở hidden prompt. MySQL credentials không truyền sang Python/API runner. Không reset account hay tự cấp quyền.
+
+## Lỗi thường gặp
+
+| Hiện tượng | Cách xử lý |
+| --- | --- |
+| Java release/classpath sai | Dùng JDK 21; kiểm tra `backend\mvnw.cmd -v`; chạy lại `-Build`. |
+| Port 8080/5173 đã dùng | `Get-NetTCPConnection -State Listen -LocalPort 8080,5173`; dừng đúng process từ terminal sở hữu. |
+| DB access/target/history/schema FAIL | Dừng. Kiểm tra service/credentials và rollout evidence; không đổi URL hoặc bật Flyway để vượt guard. |
+| UI/API 403 hoặc seed thiếu grants | Đối chiếu role/permission thiếu với policy/rollout. Không thêm ADMIN wildcard hoặc sửa grants bằng seed. |
+| Launcher attestation mismatch | Dừng backend cũ, rebuild nếu source đổi, chạy script mới; không sửa attestation thủ công. |
+| Seed gián đoạn | Giữ backup/manifest; đọc trạng thái rồi dùng `-Apply -Resume`. Outcome tạo chứng từ không rõ sẽ BLOCK, cần đối chiếu read-only. |
+
+## Startup khác provisioning/migrations
+
+Startup không chạy seed, provisioning hoặc migration. Seed chỉ tạo account mẫu mới qua Staff API với ADMIN có quyền. Bootstrap account đầu tiên là CLI riêng. Không chạy lại controlled V2–V19 hoặc giả history. Mismatch cần rollout riêng với target guard, backup/restore và approval phù hợp. Không dùng script local như cấu hình production.
+
+V19 rollout là thao tác riêng, không chạy bằng startup/seed: xem [runtime reconciliation](runtime-permission-reconciliation.md).

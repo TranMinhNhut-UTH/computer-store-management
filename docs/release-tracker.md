@@ -1,5 +1,9 @@
 # CSM — Release Tracker
 
+## Foundational runtime reconciliation — 07/12/2026
+
+Người dùng APPROVED 11 codes / 17 pairs tại [V19 policy/runbook](runtime-permission-reconciliation.md). Source V1–V18 không đổi; V19 opt-in bổ sung grants đang thiếu ở target nhưng demo/CI trước đây đã có qua reference fixture. Startup/UAT guards yêu cầu V1–V19 + full approved 53 codes / 76 pairs. Runtime development **PENDING operator rollout/read-back**, chưa thực thi trong task này. Không mở rộng quyền module khác hoặc đánh dấu toàn release DONE. Evidence V1/V12–V18 dưới đây giữ nguyên là lịch sử; demo/CI mới có thêm V19 thật, không giả V2–V11.
+
 ## Integrated acceptance — 06/12/2026
 
 Baseline `b5322f2` (Sales/Returns đã merge). [Evidence hiện hành](integrated-release-acceptance.md): Maven package 622/622, frontend 182/182 + build; HTTP writer-only Purchase → Sales → Payment → Complete/Cancel → Return/Refund, concurrency/rollback và DEP-008 PASS trên MySQL 8.0.46 cô lập. PaymentPanel nối Sales detail, giữ server capabilities/scope/idempotency, refresh sau Complete/Cancel/Return.
