@@ -48,7 +48,15 @@ class RuntimePermissionIT {
             db.update("INSERT INTO role_permission(role_id,permission_id,created_at) SELECT r.id,p.id,'2026-01-01' FROM app_role r JOIN permission p WHERE r.code='ADMIN' AND p.code='INVENTORY_READ'");
             var compatible=snapshot(db);
             var flyway=Flyway.configure().dataSource(source).locations(locations).javaMigrations(new V19__reconcile_foundational_permissions()).cleanDisabled(true).target("19").load();
-            assertEquals(1,flyway.migrate().migrationsExecuted);flyway.validate();
+            var validationSnapshot=snapshot(db);
+            var validation=flyway.validateWithResult();
+            assertFalse(validation.validationSuccessful,"Standalone validate must reproduce the pre-rollout failure");
+            assertEquals(1,validation.invalidMigrations.size());assertEquals("19",validation.invalidMigrations.getFirst().version);
+            assertEquals(org.flywaydb.core.api.CoreErrorCode.RESOLVED_VERSIONED_MIGRATION_NOT_APPLIED,validation.invalidMigrations.getFirst().errorDetails.errorCode);
+            assertEquals(validationSnapshot,snapshot(db),"Standalone validation must not perform migration DML");
+            assertEquals("V19 VALIDATION version=19 code=RESOLVED_VERSIONED_MIGRATION_NOT_APPLIED\n",RuntimePermissionMigrationRunner.sanitizedValidation(validation));
+            System.out.println("REPRODUCED: standalone validate rejects pending V19, no permission/grant/history changes");
+            RuntimePermissionMigrationRunner.migrateV19(flyway);flyway.validate();
             assertEquals(-1747038565,db.queryForObject("SELECT checksum FROM flyway_schema_history WHERE version='19' AND success=1",Integer.class));
             try(var c=source.getConnection()){RuntimePermissionMigrationRunner.verifyGrants(c,true);}
             assertTrue(snapshot(db).get("permission").containsAll(compatible.get("permission")));assertTrue(snapshot(db).get("role_permission").containsAll(compatible.get("role_permission")));

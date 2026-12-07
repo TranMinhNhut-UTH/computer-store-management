@@ -14,8 +14,10 @@ public final class RuntimePermissionMigrationRunner {
     public static final String URL="jdbc:mysql://127.0.0.1:3306/computer_store_dev";
     private RuntimePermissionMigrationRunner() {}
     public static void main(String[] args) {
+        String phase="APPROVAL";
         try {
             requireApproval(args,System.getenv("DB_URL"));
+            phase="TARGET_HISTORY_GRANTS";
             var source=new DriverManagerDataSource(URL,credential("DB_USERNAME"),credential("DB_PASSWORD"));
             try(var c=source.getConnection()) {
                 try(var sql=c.createStatement();var row=sql.executeQuery("SELECT DATABASE(),@@port,VERSION()")) {
@@ -23,15 +25,54 @@ public final class RuntimePermissionMigrationRunner {
                 }
                 verifyHistory(c,18);verifyGrants(c,false);
             }
-            var flyway=configuration(source);flyway.validate();
-            var result=flyway.migrate();check(result.success && result.migrationsExecuted==1);
+            phase="FLYWAY_MIGRATE_VALIDATION";
+            var flyway=configuration(source);migrateV19(flyway);
+            phase="POST_MIGRATION_READBACK";
             try(var c=source.getConnection()){verifyHistory(c,19);verifyGrants(c,true);}
             flyway.validate();
             System.out.println("PASS: V19 checksum -1747038565; 11 foundational codes / 17 exact pairs; 53 total codes / 76 exact approved grants.");
         } catch(Exception failure) {
+            System.err.println("V19 FAILURE phase="+phase+" "+sanitizedFailure(failure));
             System.err.println("V19 rollout stopped. Inspect actual history/grants; no retry, repair, baseline or restore.");
             System.exit(1);
         }
+    }
+    public static void migrateV19(Flyway flyway) {
+        // migrate() performs strict validateOnMigrate while accepting pending migrations.
+        // Standalone validate() rejects the intentionally pending V19 before any DML.
+        try {
+            var result=flyway.migrate();check(result.success && result.migrationsExecuted==1);
+        } catch(org.flywaydb.core.api.FlywayException failure) {
+            if(failure.getErrorCode()==org.flywaydb.core.api.CoreErrorCode.VALIDATE_ERROR) {
+                // Read-only diagnostics, NOT another migration attempt. Never print Flyway's raw messages.
+                try {System.err.print(sanitizedValidation(flyway.validateWithResult()));}
+                catch(Exception diagnosticFailure) {System.err.println("V19 VALIDATION_DIAGNOSTIC "+sanitizedFailure(diagnosticFailure));}
+            }
+            throw failure;
+        }
+    }
+    public static String sanitizedValidation(org.flywaydb.core.api.output.ValidateResult result) {
+        var output=new StringBuilder();
+        for(var invalid:result.invalidMigrations) {
+            String version=invalid.version!=null && invalid.version.matches("[0-9]+(?:[._][0-9]+)*")?invalid.version:"UNKNOWN";
+            String code=invalid.errorDetails.errorCode instanceof Enum<?> value?value.name():"UNKNOWN";
+            output.append("V19 VALIDATION version=").append(version).append(" code=").append(code).append('\n');
+        }
+        return output.toString();
+    }
+    public static String sanitizedFailure(Throwable failure) {
+        var result=new StringBuilder();int depth=0;
+        for(Throwable cause=failure;cause!=null && depth++<8;cause=cause.getCause()) {
+            if(!result.isEmpty())result.append(" <- ");
+            result.append(cause.getClass().getSimpleName());
+            if(cause instanceof org.flywaydb.core.api.FlywayException f && f.getErrorCode() instanceof Enum<?> code)
+                result.append(" flywayCode=").append(code.name());
+            if(cause instanceof SQLException sql) {
+                String state=sql.getSQLState();if(state!=null && state.matches("[A-Z0-9]{5}"))result.append(" sqlState=").append(state);
+                result.append(" vendorCode=").append(sql.getErrorCode());
+            }
+        }
+        return result.toString(); // Never exception messages, SQL text, URLs, credentials or row values.
     }
     public static void requireApproval(String[] args,String url) {
         check(args.length==2 && Set.of(args).equals(Set.of("--apply-approved-runtime-permissions","--confirm-target=computer_store_dev")) && URL.equals(url));

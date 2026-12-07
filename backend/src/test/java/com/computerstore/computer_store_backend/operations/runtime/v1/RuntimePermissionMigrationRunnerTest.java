@@ -40,4 +40,13 @@ class RuntimePermissionMigrationRunnerTest {
         }
     }
 
+    @Test void failureDiagnosticsKeepTechnicalCodesAndExcludeSensitiveMessages() {
+        var sql=new java.sql.SQLException("password=do-not-print; token=hidden; INSERT private-row", "45000",1644);
+        var failure=new org.flywaydb.core.api.FlywayException("secret connection URL",sql);
+        String summary=RuntimePermissionMigrationRunner.sanitizedFailure(failure);
+        assertTrue(summary.contains("FlywayException"));assertTrue(summary.contains("SQLException"));
+        assertTrue(summary.contains("sqlState=45000"));assertTrue(summary.contains("vendorCode=1644"));
+        for(String forbidden:List.of("password","do-not-print","token","hidden","INSERT","private-row","secret","URL"))assertFalse(summary.contains(forbidden),forbidden);
+    }
+
 }

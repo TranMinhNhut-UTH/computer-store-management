@@ -40,8 +40,8 @@ class RuntimePermissionRollout {
    Files.writeString(report,"PASS: live V1-V18 checksums, permitted grants, frozen data; fresh backup SHA-256 "+hash+"; isolated MySQL 8.0.46 restore ALL table fingerprints MATCH.\n",StandardOpenOption.APPEND);
    if(!apply){Files.writeString(report,"V19 NOT RUN. Keep writers frozen; invoke explicit -Apply for a new guarded run.\n",StandardOpenOption.APPEND);System.out.println("PREFLIGHT PASS; V19 NOT RUN. Evidence: "+report);return;}
    phase="V19 execution ONCE";sourceUnchanged(repo);
-   var runner=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin/java.exe").toString(),"-cp",System.getProperty("java.class.path"),RuntimePermissionMigrationRunner.class.getName(),"--apply-approved-runtime-permissions","--confirm-target=computer_store_dev").inheritIO();
-   IsolatedRestore.finish(runner.start(),120); // Never retry or repair, even if history insertion fails after DML commit.
+   var runner=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin/java.exe").toString(),"-cp",System.getProperty("java.class.path"),RuntimePermissionMigrationRunner.class.getName(),"--apply-approved-runtime-permissions","--confirm-target=computer_store_dev").redirectErrorStream(true);
+   runRunner(runner,report); // Never retry or repair, even if history insertion fails after DML commit.
    phase="read-back";
    try(var c=source.getConnection()) {
     DevelopmentDatabase.readonly(c);RuntimePermissionMigrationRunner.verifyHistory(c,19);RuntimePermissionMigrationRunner.verifyGrants(c,true);
@@ -57,6 +57,18 @@ class RuntimePermissionRollout {
    try{if(report!=null)Files.writeString(report,message+"\n",StandardOpenOption.APPEND);}catch(Exception ignored){}
    System.err.println(message);System.exit(1);
   }
+ }
+ static void runRunner(ProcessBuilder builder,Path report)throws Exception {
+  Process process=builder.start();var reader=java.util.concurrent.Executors.newSingleThreadExecutor();
+  var output=reader.submit(()->{
+   try(var lines=new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8))) {
+    String line;while((line=lines.readLine())!=null)if(line.startsWith("V19 FAILURE phase=") || line.startsWith("V19 VALIDATION ") || line.startsWith("V19 VALIDATION_DIAGNOSTIC ") || line.startsWith("PASS: V19 ")) {
+     Files.writeString(report,line+"\n",StandardOpenOption.APPEND);System.out.println(line);
+    }
+   }return null;
+  });
+  try {IsolatedRestore.finish(process,120);output.get(10,java.util.concurrent.TimeUnit.SECONDS);}
+  finally {try{output.get(10,java.util.concurrent.TimeUnit.SECONDS);}finally{reader.shutdownNow();}}
  }
  static void sourceUnchanged(Path repo)throws Exception {
   var process=new ProcessBuilder("git","-C",repo.toString(),"rev-parse","HEAD").redirectError(ProcessBuilder.Redirect.DISCARD).start();
