@@ -1,5 +1,11 @@
 # CSM — Release Tracker
 
+## Final Authorization V1 — APPROVED 07/12/2026
+
+[Final matrix](authorization-permission-matrix.md): 60 codes, 57 APPROVED/3 DENIED, target57 permissions/81 grants. V19 53/76 giữ nguyên; V20 adds4/5 (ADMIN Role/Permission read; Manager Customer deactivate + Refund read; Sales Refund read). Source có API/UI cho ba slices và operator sequential rollout. **Development hiện chỉ operator-verified V18/42/59, V19 pending; V20 chưa chạy**. Default gates không đổi; không đánh dấu toàn release DONE. Ownership TV1/TV2 giữ nguyên. [Runbook](final-v1-authorization-rollout.md); phần readiness/evidence cũ bên dưới là lịch sử, không phải policy mapping hiện hành.
+
+Focused evidence Final V1: 148 backend tests + Maven package PASS; `FinalPolicyIT` PASS tr?n MySQL 8.0.46 disposable (V20 exact grants/checksum, conflict, rollback, replay, real HTTP 4 roles/IDOR, Customer row-lock/lifecycle, Payment/Refund snapshots unchanged); 58 frontend tests + build PASS; 12 seed tests PASS. Offline operation helper compile, PowerShell parse v? demo/CI final-manifest equality PASS. Ch?a ch?y full regression local; CI/target rollout/live browser acceptance c?a feature m?i c?n ri?ng.
+
 ## Foundational runtime reconciliation — 07/12/2026
 
 Người dùng APPROVED 11 codes / 17 pairs tại [V19 policy/runbook](runtime-permission-reconciliation.md). Source V1–V18 không đổi; V19 opt-in bổ sung grants đang thiếu ở target nhưng demo/CI trước đây đã có qua reference fixture. Startup/UAT guards yêu cầu V1–V19 + full approved 53 codes / 76 pairs. Runtime development **PENDING operator rollout/read-back**, chưa thực thi trong task này. Không mở rộng quyền module khác hoặc đánh dấu toàn release DONE. Evidence V1/V12–V18 dưới đây giữ nguyên là lịch sử; demo/CI mới có thêm V19 thật, không giả V2–V11.

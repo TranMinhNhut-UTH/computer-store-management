@@ -20,7 +20,7 @@ public final class ProductPermissionRollout {
     public record Grant(EmployeeRole role, PermissionCode permission) {
         public Grant {
             if (role == null || permission == null || permission.module() != PermissionCode.Module.PRODUCT
-                    || permission.status() != PermissionCode.Status.ELIGIBLE_PROPOSED
+                    || permission.status() != PermissionCode.Status.APPROVED
                     || role == ADMIN || (role != MANAGER && permission != PRODUCT_READ)) {
                 throw invalid("Grant is outside the approved Product matrix.");
             }

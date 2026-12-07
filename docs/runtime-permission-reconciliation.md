@@ -1,5 +1,7 @@
 # V19 — Final runtime permission reconciliation
 
+> V19 stage reference được giữ để truy vết. **Final V1 hiện hành cần V20 (57/81)** trước startup/UAT; dùng [matrix Final V1](authorization-permission-matrix.md) và [sequential rollout](final-v1-authorization-rollout.md). Không dùng hướng dẫn startup sau V19 bên dưới để bỏ qua V20.
+
 APPROVED bởi người dùng 07/12/2026; policy mapping, không phải bằng chứng deployment. Source V1–V18 giữ nguyên. Không đổi PermissionCode, PermissionPolicy, controllers, API contract hay business scope; codes này đã ELIGIBLE và endpoints đã enforce permission. Không sửa workflow TV2.
 
 | Permission | ADMIN | MANAGER | SALES_STAFF | WAREHOUSE_STAFF |

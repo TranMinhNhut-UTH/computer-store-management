@@ -18,15 +18,17 @@ Backend là một ứng dụng triển khai chung, chia module theo nghiệp v�
 | --- | --- |
 | Xác thực nhân viên | Đăng nhập, đăng xuất, đổi mật khẩu, BCrypt, phiên HTTP và CSRF. Phiên hết hạn sau 30 phút không hoạt động hoặc 8 giờ từ lúc đăng nhập. Khóa tài khoản, thay đổi vai trò hoặc đổi mật khẩu thu hồi các phiên cũ sau khi giao dịch commit. |
 | Danh mục và sản phẩm | Tra cứu, tạo, chỉnh sửa và ngừng sử dụng. Giá có quyền riêng; Product và balance 0 tạo atomic. Stock panel dùng `INVENTORY_READ`, độc lập gate báo cáo MANAGER. |
-| Nhà cung cấp và khách hàng | Tra cứu, tạo và chỉnh sửa hồ sơ. Nhà cung cấp có thao tác ngừng sử dụng. Chi tiết khách hàng hỗ trợ điện thoại, email, địa chỉ và ghi chú tùy chọn theo quyền. |
+| Nhà cung cấp và khách hàng | Tra cứu, tạo và chỉnh sửa hồ sơ. Nhà cung cấp có thao tác ngừng sử dụng; Manager có CUSTOMER_DEACTIVATE riêng cho khách hàng, giữ lịch sử và chặn chọn inactive cho giao dịch mới. Chi tiết khách hàng hỗ trợ điện thoại, email, địa chỉ và ghi chú tùy chọn theo quyền. |
 | Quản lý tài khoản nhân viên | Danh sách, tạo và sửa tài khoản, gán vai trò, khóa và mở khóa. Cần cấu hình bật riêng và các quyền ADMIN đã được áp dụng. |
+| Vai trò & phân quyền | ADMIN xem catalog 60 codes, policy Final V1 và actual grants; không chỉnh role/grants hoặc xem secrets. |
+| Đọc hoàn tiền | Manager cross-order; Sales own-order/own-return, projection số tiền/chứng từ trong Sales/Return detail; không có refund mutation độc lập. |
 | Báo cáo | Tổng hợp danh mục, sản phẩm và đối tác, tồn hiện tại, tồn thấp, hết hàng và lịch sử biến động đã ghi nhận. Báo cáo chỉ đọc và yêu cầu vai trò MANAGER cùng các quyền đọc cần thiết. |
 | Purchasing và Inventory | Purchase Draft/Confirm, nhập kho, balance và ledger có truy nguồn; khóa và rollback transaction. |
 | Sales, Payment và Returns | Draft/Confirm/Complete/Cancel, thu từng phần/đủ và retry, Return do Sales lập và Manager xác nhận; refund và kho atomic. PaymentPanel nằm trong Sales detail, không có API Refund độc lập. |
 | Stocktake và Adjustment | Snapshot/đếm, đề xuất, duyệt, từ chối/kiểm kê lại và hủy theo scope; restriction SKU và movement trong transaction. |
 | Revenue Reports | Gross/return/net revenue và sold/returned/net quantity từ writer Sales/Return thật, kỳ Việt Nam và UTC. Cash refund không trừ doanh thu lần thứ hai. |
 
-Các luồng tích hợp trên có kiểm chứng HTTP/MySQL cô lập; xem [evidence tích hợp](docs/integrated-release-acceptance.md). Demo-ready không đồng nghĩa target-release-ready: môi trường đích cần history/grants đúng V1–V19, backup/restore và acceptance riêng. Các feature gates chưa nghiệm thu vẫn mặc định tắt. Không bật Flyway startup trên database đã có dữ liệu.
+Các luồng tích hợp trên có kiểm chứng HTTP/MySQL cô lập; xem [evidence tích hợp](docs/integrated-release-acceptance.md). Demo-ready không đồng nghĩa target-release-ready: môi trường đích cần history/grants đúng V1–V20, backup/restore và acceptance riêng. Các feature gates chưa nghiệm thu vẫn mặc định tắt. Không bật Flyway startup trên database đã có dữ liệu.
 
 ## Vai trò và quyền
 
@@ -43,7 +45,7 @@ Policy Sales/Return đã duyệt 05/12/2026: Manager xử lý chéo chứng từ
 
 ## Chạy trên máy phát triển
 
-Chuẩn bị JDK 21, Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm, Python 3.10+ và MySQL 8.0 tại `127.0.0.1:3306`. Dùng Maven Wrapper có sẵn. Database `computer_store_dev` phải có **V1–V19 SUCCESS đúng checksum** và tài khoản CSM hiện có; startup không tự tạo schema, account hoặc grants.
+Chuẩn bị JDK 21, Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm, Python 3.10+ và MySQL 8.0 tại `127.0.0.1:3306`. Dùng Maven Wrapper có sẵn. Database `computer_store_dev` phải có **V1–V20 SUCCESS đúng checksum** và tài khoản CSM hiện có; startup không tự tạo schema, account hoặc grants.
 
 Mở hai PowerShell terminal tại thư mục clone của repository:
 
@@ -78,7 +80,7 @@ Xem [local development](docs/local-development-guide.md) và [dataset/seed safet
 
 [V19 runtime reconciliation và lệnh rollout](docs/runtime-permission-reconciliation.md): bổ sung 11 codes / 17 foundational pairs; không tự migrate bằng startup/seed.
 
-- Khi chạy ứng dụng, giữ Flyway ở trạng thái tắt và Hibernate ở `ddl-auto=validate`. Local development/UAT hiện tại yêu cầu V1–V19 đúng history/checksum; V12 phục vụ thu hồi phiên và V13 bổ sung bảng rejection cho Adjustment.
+- Khi chạy ứng dụng, giữ Flyway ở trạng thái tắt và Hibernate ở `ddl-auto=validate`. Local development/UAT hiện tại yêu cầu V1–V20 đúng history/checksum; V12 phục vụ thu hồi phiên và V13 bổ sung bảng rejection cho Adjustment.
 - Nếu schema thiếu migration hoặc lịch sử không khớp, dừng khởi động và đối chiếu runbook. Việc áp dụng migration là bước riêng, cần xác minh đích, lịch sử, backup và các điều kiện của runbook trước khi thực thi.
 - Giữ thông tin kết nối trong môi trường tiến trình. Dùng CLI riêng khi cần cấp tài khoản phát triển. Xem [runbook V12](docs/session-revocation-rollout.md), [rollout phân quyền](docs/authorization-runtime-permission-rollout.md) và [hướng dẫn cấp ADMIN đầu tiên](docs/local-admin-bootstrap.md).
 
@@ -96,7 +98,7 @@ Tài liệu chính gồm [phạm vi V1](docs/project-scope.md), [yêu cầu](doc
 
 - [Postman/Newman](postman/README.md): import collection/environment không chứa secrets; chỉ chạy mutation suite trên demo/test đã xác minh cô lập. Runner tạo CLI/JSON/JUnit reports đã loại password/cookies/CSRF. Không dùng raw Newman JSON làm artifact.
 - Push `main`, PR vào `main` hoặc `workflow_dispatch` chạy [CSM CI](.github/workflows/ci.yml). Backend Windows/JDK 21 chạy toàn bộ unit + native disposable MySQL IT, không bỏ IT vì launcher named pipe. Frontend Linux/Node 24.20.0 dùng Vitest điều phối **toàn bộ suite node:test hiện có**, xuất cả JUnit Vitest và JUnit từng test, rồi build production.
-- API job Linux dùng MySQL 8.0.46 service riêng và bootstrap có target guard/actual grants, chạy Newman với tài khoản/password ngẫu nhiên. History trung thực V1/V12–V19, không sửa/bypass V2–V11. Không truy cập database development.
+- API job Linux dùng MySQL 8.0.46 service riêng và bootstrap có target guard/actual grants, chạy Newman với tài khoản/password ngẫu nhiên. History trung thực V1/V12–V20, không sửa/bypass V2–V11. Không truy cập database development.
 - Trong trang Actions → run → Artifacts: `backend-test-reports`, `frontend-test-reports`, `newman-reports`. Chỉ khi backend/frontend/API đều PASS mới có `csm-release-candidate` gồm backend JAR và frontend dist. `*-build-input` là artifact trung gian cho CI, không phải bản phát hành đã nghiệm thu.
 - CI kiểm thử và đóng gói; **chưa có CD/deploy tự động**, chưa tạo GitHub Release theo tag. Rollout môi trường thật vẫn cần approval, backup/restore và acceptance riêng. Workflow dùng `contents: read`; không có quyền ghi/deploy hoặc production secrets.
 - Chạy frontend CI local: `cd frontend`, `npm ci`, `npm test`, `npm run build`. Lệnh `npm run test:node` vẫn chạy trực tiếp suite hiện có. Xem giới hạn dependency upstream của Newman trong README Postman; không tuyên bố không còn advisory.
@@ -109,3 +111,5 @@ Hai sinh viên phát triển dự án.
 | --- | --- |
 | **TV1 — Trần Minh Nhựt** | Shared Foundation được giao, Security/Staff, Catalog/Partners, Payment/Refund, Reports, Stocktake/Adjustment và tích hợp TV1; INV-003/004 theo phân công release rush của chủ dự án. |
 | **TV2 — Nguyễn Phạm Gia Huy** | Inventory Foundation/các movement workflows còn lại, Purchasing, Sales và Returns. |
+
+Final V1: [matrix](docs/authorization-permission-matrix.md) và [rollout V19→V20](docs/final-v1-authorization-rollout.md).

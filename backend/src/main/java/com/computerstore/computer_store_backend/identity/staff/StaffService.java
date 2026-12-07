@@ -159,7 +159,7 @@ public class StaffService {
     }
 
     private static boolean has(ResolvedAccess access, PermissionCode code) {
-        return code.status() == PermissionCode.Status.ELIGIBLE_PROPOSED && access.permissionCodes().contains(code.code());
+        return code.status() == PermissionCode.Status.APPROVED && access.permissionCodes().contains(code.code());
     }
 
     private void protectAdmin(ResolvedAccess access, AppUser target) {

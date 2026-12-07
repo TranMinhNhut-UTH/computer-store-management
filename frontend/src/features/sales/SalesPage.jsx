@@ -4,6 +4,7 @@ import { productClient } from '../../api/products.js'
 import { salesClient } from '../../api/sales.js'
 import { salesReturnsClient } from '../../api/salesReturns.js'
 import { paymentClient } from '../../api/payments.js'
+import { RefundPanel } from '../payments/RefundPanel.jsx'
 import { PaymentPanel } from '../payments/PaymentPanel.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { Card } from '../../components/ui/Card.jsx'
@@ -281,6 +282,7 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
             </div>)}
           {record.status === 'DRAFT' && <p className="csm-muted">Giá bán được chốt lại theo giá sản phẩm hiện hành khi xác nhận.</p>}
         </div>
+        <RefundPanel orderId={record.id} permissions={permissions} refreshKey={reload} />
         <PaymentPanel orderId={record.id} permissions={permissions} client={paymentsApi} refreshKey={reload} />
         {record.status === 'COMPLETED' && permissions.includes('RETURN_READ')
           && <SalesReturnsPanel order={record} permissions={permissions} client={returnsApi}

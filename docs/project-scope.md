@@ -1,5 +1,7 @@
 # Project Scope
 
+> **Final authorization V1 — APPROVED 07/12/2026:** [Matrix hiện hành](authorization-permission-matrix.md) supersedes các ô quyền/đề xuất cũ mâu thuẫn: ADMIN đọc Role/Permission (không chỉnh grants), Manager deactivate Customer giữ lịch sử, Manager/Sales đọc refund theo scope. Warehouse RETURN_READ deny; PAYMENT_VOID và hai report codes cấp riêng DENIED. Mapping 60 codes, target runtime57/81 qua V20; không thay ownership, writer/state/aggregate hoặc P07. Không suy source readiness thành rollout/live PASS.
+
 ## 1. Tên đề tài
 
 **Website quản lý bán hàng và kho linh kiện & phụ kiện máy tính**

@@ -13,7 +13,7 @@ export const navigationGroups = [
     { id: 'stocktake', label: 'Kiểm kê', permission: 'STOCKTAKE_READ' },
     { id: 'adjustments', label: 'Điều chỉnh tồn kho', permission: 'ADJUSTMENT_READ' },
   ] },
-  { label: 'Quản lý', items: [{ id: 'employees', label: 'Nhân viên', permission: 'EMPLOYEE_READ' }, { id: 'reports', label: 'Báo cáo' }] },
+  { label: 'Quản lý', items: [{ id: 'authorization', label: 'Vai trò & phân quyền', permission: 'ROLE_READ' }, { id: 'employees', label: 'Nhân viên', permission: 'EMPLOYEE_READ' }, { id: 'reports', label: 'Báo cáo' }] },
   { label: 'Tài khoản', items: [{ id: 'account-security', label: 'Bảo mật tài khoản' }] },
 ]
 

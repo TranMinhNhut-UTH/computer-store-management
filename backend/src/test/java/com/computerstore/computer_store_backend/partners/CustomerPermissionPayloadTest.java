@@ -21,7 +21,7 @@ class CustomerPermissionPayloadTest {
         var rows = Pattern.compile("SELECT '(CUSTOMER_[A-Z_]+)'").matcher(sql).results().toList();
         assertEquals(3, rows.size());
         assertEquals(CODES, rows.stream().map(row -> row.group(1)).collect(Collectors.toSet()));
-        for (var code : CODES) assertEquals(PermissionCode.Status.ELIGIBLE_PROPOSED, PermissionCode.fromCode(code).orElseThrow().status());
+        for (var code : CODES) assertEquals(PermissionCode.Status.APPROVED, PermissionCode.fromCode(code).orElseThrow().status());
         assertTrue(sql.contains("INSERT INTO permission "));
         assertTrue(sql.contains("desired.code, NULL, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)"));
     }

@@ -13,6 +13,7 @@ const paths = {
   refunds: 'M3 10a9 9 0 1 1 1 8 M3 4v6h6 M15 8h-4a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4H9 M12 6v12',
   stocktake: 'M9 3h6v4H9z M9 5H5v16h14V5h-4 M8 13l3 3 5-6',
   adjustments: 'M4 3v7 M4 14v7 M12 3v11 M12 18v3 M20 3v3 M20 10v11 M1 10h6 M9 18h6 M17 6h6',
+  authorization: 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Z M8 12l3 3 5-6',
   employees: 'M5 4h14v17H5z M9 4V2h6v2 M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M8 18a4 4 0 0 1 8 0',
   reports: 'M3 3v18h18 M7 17v-5 M12 17V7 M17 17V4',
   'account-security': 'M6 10h12v11H6z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',

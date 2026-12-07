@@ -11,7 +11,7 @@
 
 List accepts `q` (code or name, up to 200 characters, literal wildcard characters), `active` (optional status filter), `page` (zero-based), and `size` (1–100, default 20). Sort order is `fullName`, then ID. The response contains `items`, `page`, `size`, `totalElements`, `totalPages`, and server-derived `allowedActions` for create and update. IDs are decimal strings. List, detail and mutation responses include `id`, `code`, `fullName`, `active`, and UTC timestamps. Detail alone includes `contact` with nullable `phone`, `email`, `address`, and `notes`.
 
-Create and PUT require `code` and `fullName`. Code remains unique and normalized to uppercase ASCII (maximum 50 characters). Full name has a 150-character limit. Send optional contact fields as top-level JSON strings or null. POST stores omitted fields as null. PUT preserves each omitted contact field; explicit null or a blank string clears that field. PUT preserves ID, status, and creation time. There is no PATCH, delete, deactivate, reactivate, customer account, or customer role in V1.
+Create and PUT require `code` and `fullName`. Code remains unique and normalized to uppercase ASCII (maximum 50 characters). Full name has a 150-character limit. Send optional contact fields as top-level JSON strings or null. POST stores omitted fields as null. PUT preserves each omitted contact field; explicit null or a blank string clears that field. PUT preserves ID, status, and creation time. There is no PATCH, hard delete, reactivate, customer account, or customer role in V1. Final V1 adds Manager-only explicit deactivation below.
 
 ### D12 Customer Contact V1
 
@@ -50,3 +50,11 @@ Existing orders continue to use the nullable FK with `ON DELETE RESTRICT`. An in
 | WAREHOUSE_STAFF | PENDING. There is no local Warehouse Staff test account. | `adminAndWarehouseWithoutGrantsAreDenied` verifies list and mutation `403`. |
 
 The browser results above predate the Customer Contact V1 change and made no data changes. Contact reads and writes were verified with focused HTTP tests and disposable MySQL. The route patch is applied. The Manager response verifies that the local runtime has an effective CUSTOMER_READ grant. The available smoke record does not include the operator’s V8/V9 history, checksums or full grant read-back. Retain that read-back before declaring the target rollout verified. Positive detail, Sales Staff and Warehouse Staff live checks remain pending.
+
+## Final V1 — Customer deactivation (APPROVED 07/12/2026)
+
+`POST /api/v1/customers/{id}/deactivate`, valid session/CSRF, MANAGER AND CUSTOMER_DEACTIVATE. No active flag mutation through ordinary PUT. Returns existing core CustomerResponse with active=false; contact is not added to list/mutation projection. 401 anonymous, 403 wrong role/missing permission/CSRF, 404 missing, 409 already inactive.
+
+Service locks the customer row using the existing PESSIMISTIC_WRITE repository contract, shared with Sales requireActiveForSale native row lock; active -> inactive and updatedAt UTC in one transaction. ID, createdAt, contacts and historical document references stay intact. New Sales selection rejects inactive customers; an unchanged historical association remains permitted under the existing Sales contract. No hard delete or reactivate.
+
+List allowedActions may include CUSTOMER_DEACTIVATE only for Manager with actual grant; inactive rows have no deactivate button. Confirmation explains history preservation/inactive filter. Historical smoke evidence above predates this approval and does not count as live deactivation acceptance. Source/disposable MySQL evidence is separate from development rollout.

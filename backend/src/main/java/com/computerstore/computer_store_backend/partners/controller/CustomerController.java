@@ -36,4 +36,7 @@ public class CustomerController {
     public CustomerResponse update(@PathVariable String id, @Valid @RequestBody CustomerWriteRequest input) {
         return customers.update(id, input);
     }
+    @PostMapping("/{id}/deactivate")
+    public CustomerResponse deactivate(@PathVariable String id) { return customers.deactivate(id); }
+
 }

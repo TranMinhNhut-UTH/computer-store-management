@@ -5,7 +5,7 @@ const base = '/api/v1/customers'
 const idPattern = /^[1-9][0-9]{0,18}$/
 export const customerContactFields = ['phone', 'email', 'address', 'notes']
 const fields = ['code', 'fullName', ...customerContactFields]
-const actions = ['CUSTOMER_CREATE', 'CUSTOMER_UPDATE']
+const actions = ['CUSTOMER_CREATE', 'CUSTOMER_UPDATE', 'CUSTOMER_DEACTIVATE']
 
 function customer(value, includeContact = false) {
   if (typeof value?.id !== 'string' || !idPattern.test(value.id)
@@ -56,6 +56,7 @@ export function createCustomerClient(fetchRequest = globalThis.fetch.bind(global
       return { ...data, items: data.items.map(item => customer(item)), allowedActions }
     },
     async detail(id, options = {}) { return customer(await request(path(id), options), true) },
+    deactivate(id) { return mutate(path(id) + '/deactivate', 'POST', {}) },
     create(values) { return mutate(base, 'POST', values) },
     update(id, values) { return mutate(path(id), 'PUT', values) },
   }

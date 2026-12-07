@@ -58,7 +58,7 @@ public class PermissionPolicy {
         var access = authorization.resolveWithPermission(required.code());
         requireEligible(required.code());
         return Arrays.stream(offered)
-                .filter(code -> code.status() == PermissionCode.Status.ELIGIBLE_PROPOSED)
+                .filter(code -> code.status() == PermissionCode.Status.APPROVED)
                 .map(PermissionCode::code)
                 .filter(access.permissionCodes()::contains)
                 .toList();
@@ -67,7 +67,7 @@ public class PermissionPolicy {
     private static void requireEligible(String code) {
         // A mistaken DB mapping cannot activate provisional or uncatalogued permissions.
         if (PermissionCode.fromCode(code).filter(permission ->
-                permission.status() == PermissionCode.Status.ELIGIBLE_PROPOSED).isEmpty()) {
+                permission.status() == PermissionCode.Status.APPROVED).isEmpty()) {
             throw new BusinessException(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.detail());
         }
     }

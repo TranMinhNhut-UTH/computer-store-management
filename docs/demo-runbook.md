@@ -55,9 +55,9 @@ $demoSecret = ConvertTo-SecureString ((Get-Content (Join-Path $env:CSM_DEMO_STAT
 
 ## 3. Tài khoản, dữ liệu và quyền
 
-- `admin.demo`: Staff; không có quyền Sales/Payment/Return nghiệp vụ.
-- `manager.demo`: Catalog/Partners, Reports, Payment và Sales/Return chéo chứng từ; confirm Return kể cả tự lập; duyệt/từ chối Adjustment.
-- `sales.demo`: Customer, Sales/Payment trên đơn tự lập; Return đề xuất/sửa/hủy trên đơn và phiếu tự lập, không confirm.
+- `admin.demo`: Staff, ch? ??c Vai tr? & ph?n quy?n v? INVENTORY_READ; không có quyền Sales/Payment/Return nghiệp vụ.
+- `manager.demo`: Catalog/Partners (g?m Customer deactivate), Reports, Payment/Refund read và Sales/Return chéo chứng từ; confirm Return kể cả tự lập; duyệt/từ chối Adjustment.
+- `sales.demo`: Customer, Refund read own-order/own-return, Sales/Payment trên đơn tự lập; Return đề xuất/sửa/hủy trên đơn và phiếu tự lập, không confirm.
 - `warehouse.demo`: Purchasing, Inventory/ledger, Stocktake và đề xuất/hủy Adjustment của mình. Không seed RETURN_READ cho Warehouse: source Return scope hiện chỉ nhận Manager/Sales và chưa có projection kho riêng được nghiệm thu; không mở capability chưa hoạt động.
 
 Seed gồm Category, Supplier, Customer và bốn SKU `DEMO-1`–`DEMO-4`, opening balance 10/SKU; không seed Purchase/Sale/Payment/Return/Refund thay acceptance. Reference grants dùng mapping đã duyệt, không wildcard. Bootstrap đối chiếu **toàn bộ** grants thực với expected trước bật Payment/Staff/Revenue/Inventory workflows. Production defaults không đổi.
@@ -75,7 +75,7 @@ Browser: đăng nhập từng role, mở Sales detail để thấy PaymentPanel,
 
 ## 5. History và môi trường đích
 
-Demo Flyway chạy **V1, V12–V18 SQL thật và V19 Java migration thật**; chín history rows, không có V2–V11. V19 checksum `-1747038565`, 17 foundational pairs; full catalog 53 codes / 76 grants. V16–V18 checksums: `886683154`, `781752451`, `878907841`. Demo cũ V1/V12–V15 được upgrade bằng SQL V16–V18 rồi kiểm tra grants, không ghi history thủ công. Reference grants Catalog/Staff seed riêng; 17 foundational pairs đi qua V19, không giả V2–V11 đã chạy. Demo cũ V18 nhận V19 khi resume; không dùng production runner hoặc giả history.
+Demo Flyway chạy **V1, V12–V18 SQL thật và V19/V20 Java migrations thật**; mười history rows, không có V2–V11. V19 checksum `-1747038565`, V20 `-63371400`; full catalog 57 codes / 81 grants. V16–V18 checksums: `886683154`, `781752451`, `878907841`. Demo cũ V1/V12–V15 được upgrade bằng SQL V16–V18 rồi kiểm tra grants, không ghi history thủ công. Reference grants Catalog/Staff seed riêng; 17 foundational pairs đi qua V19, không giả V2–V11 đã chạy. Demo cũ V18 nhận V19 khi resume; không dùng production runner hoặc giả history.
 
 Không dùng production runner trên demo: V2–V11 có target/history guard riêng. Target vẫn cần [checklist V1–V18](target-migration-checklist.md), backup/restore, rollout approval và actual grants. Không sửa migration lịch sử, giả URL, baseline/repair để vượt guard. V16/V17 đã applied nhưng V18 pending cần quy trình chặng còn thiếu riêng, không chạy lại runner yêu cầu cả ba PENDING.
 
@@ -84,3 +84,5 @@ Không dùng production runner trên demo: V2–V11 có target/history guard ri�
 [Contract Sales/Return](sales-return-authorization.md): order lock → payment IDs tăng → balance product IDs tăng; READ_COMMITTED; RefundService cùng transaction caller, zero bỏ riêng refund gate. Return requires fully-paid/P07 và chỉ Manager confirm. Không Refund API độc lập. [Evidence tích hợp](integrated-release-acceptance.md) tách HTTP/MySQL deterministic, browser và target runtime.
 
 Demo chỉ dùng trên máy phát triển cá nhân, root bootstrap nội bộ named pipe; không deploy profile/accounts ra production. Target chưa có rollout/acceptance riêng thì giữ gate tương ứng tắt. Không đánh dấu toàn bộ release hoặc hồ sơ nộp DONE từ demo.
+
+Final V1: [rollout V19→V20](final-v1-authorization-rollout.md).

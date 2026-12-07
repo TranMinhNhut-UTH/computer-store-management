@@ -1,5 +1,7 @@
 # Sales / Return authorization — APPROVED V1
 
+> **Final authorization V1 — APPROVED 07/12/2026:** [Matrix hiện hành](authorization-permission-matrix.md) supersedes các ô quyền/đề xuất cũ mâu thuẫn: ADMIN đọc Role/Permission (không chỉnh grants), Manager deactivate Customer giữ lịch sử, Manager/Sales đọc refund theo scope. Warehouse RETURN_READ deny; PAYMENT_VOID và hai report codes cấp riêng DENIED. Mapping 60 codes, target runtime57/81 qua V20; không thay ownership, writer/state/aggregate hoặc P07. Không suy source readiness thành rollout/live PASS.
+
 **06/12/2026 integrated acceptance:** TV2 Sales/Returns đã merge ở `b5322f2`; PaymentPanel đã nối Sales detail và refresh sau transitions. [Evidence HTTP/MySQL/browser và DEP-008](integrated-release-acceptance.md) thay các giới hạn caller/demo trong snapshot lịch sử bên dưới. V16–V18 chỉ chạy trên disposable/demo; không claim grants/history/acceptance ở môi trường đích. Không đổi policy đã duyệt.
 
 ## Quyết định 05/12/2026
