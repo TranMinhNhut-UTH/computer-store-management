@@ -43,44 +43,40 @@ Policy Sales/Return đã duyệt 05/12/2026: Manager xử lý chéo chứng từ
 
 ## Chạy trên máy phát triển
 
-Chuẩn bị JDK 21, Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm và MySQL 8.0 chạy cục bộ trên cổng 3306. Backend dùng Maven Wrapper có sẵn. Cần schema phát triển `computer_store_dev` đã được chuẩn bị đúng phiên bản và một tài khoản nhân viên CSM hiện có để đăng nhập.
+Chuẩn bị JDK 21, Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, npm, Python 3.10+ và MySQL 8.0 tại `127.0.0.1:3306`. Dùng Maven Wrapper có sẵn. Database `computer_store_dev` phải có **V1–V18 SUCCESS đúng checksum** và tài khoản CSM hiện có; startup không tự tạo schema, account hoặc grants.
 
-Mở hai cửa sổ PowerShell tại thư mục gốc của repository.
-
-**Cửa sổ backend**
+Mở hai PowerShell terminal tại thư mục clone của repository:
 
 ```powershell
-Set-Location backend
-$csmDbSecret = $null
-try {
-    $env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/computer_store_dev'
-    $env:DB_USERNAME = Read-Host 'Tên người dùng MySQL local'
-    $csmDbSecret = Read-Host 'Mật khẩu MySQL local' -AsSecureString
-    if ([string]::IsNullOrWhiteSpace($env:DB_USERNAME) -or $csmDbSecret.Length -eq 0) {
-        throw 'Cần nhập thông tin kết nối MySQL local.'
-    }
-    $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $csmDbSecret).Password
-    .\mvnw.cmd spring-boot:run '-Dspring-boot.run.arguments=--server.address=127.0.0.1 --server.port=8080 --spring.flyway.enabled=false --spring.jpa.hibernate.ddl-auto=validate'
-} finally {
-    Remove-Item Env:DB_URL, Env:DB_USERNAME, Env:DB_PASSWORD -ErrorAction SilentlyContinue
-    if ($csmDbSecret) { $csmDbSecret.Dispose() }
-}
+# Terminal 1: lần đầu hoặc sau khi cập nhật backend; nhập MySQL credentials ẩn
+.\scripts\dev\start-backend.ps1 -Build
 ```
-
-**Cửa sổ frontend**
 
 ```powershell
-Set-Location frontend
-npm.cmd ci
-if ($LASTEXITCODE -ne 0) { throw 'Cài dependency frontend thất bại.' }
-npm.cmd run dev
+# Terminal 2: lần đầu hoặc khi package-lock thay đổi
+.\scripts\dev\start-frontend.ps1 -Install
 ```
 
-Mở <http://localhost:5173> để đăng nhập. Kiểm tra backend tại <http://127.0.0.1:8080/api/health> và proxy tại <http://localhost:5173/api/health>. Cả hai trả HTTP 200 và nội dung `Computer Store API is running`. Dừng mỗi tiến trình bằng `Ctrl+C`. Xem [hướng dẫn chạy local](docs/local-development-guide.md) để xử lý lỗi khởi động.
+Khởi động lại bằng các lệnh trên **bỏ `-Build` / `-Install`** khi artifact/dependencies vẫn phù hợp source. Backend kiểm tra read-only target/history, giữ Hibernate `validate`, Flyway tắt và bật bốn gates Staff/Payment/Revenue/Inventory workflows chỉ trong process local. Production defaults không đổi.
+
+Mở <http://localhost:5173>, đăng nhập bằng employee account hiện có. Backend health: <http://127.0.0.1:8080/api/health>. `Ctrl+C` dừng từng terminal; không xóa dữ liệu.
+
+Dữ liệu mẫu UAT được tạo bằng API và có backup bắt buộc, không reset dữ liệu cũ:
+
+```powershell
+# Terminal 3: dry-run offline, không credentials/DB/HTTP
+.\scripts\seed\seed-uat.ps1
+# Sau khi đọc hướng dẫn và dừng các thao tác ghi khác:
+.\scripts\seed\seed-uat.ps1 -Apply
+# Chỉ khi cần tiếp tục lần đã gián đoạn, giữ nguyên prefix/manifest:
+.\scripts\seed\seed-uat.ps1 -Apply -Resume
+```
+
+Xem [local development](docs/local-development-guide.md) và [dataset/seed safety](scripts/seed/README.md). Dataset gồm 6 employee actors (2 account cũ + 4 mới), 8 categories, 40 products, 6 suppliers, 20 customers và chứng từ thật từ workflow API. Password nhập tại terminal, không có password mặc định trong Git.
 
 ### Lưu ý cơ sở dữ liệu
 
-- Khi chạy ứng dụng, giữ Flyway ở trạng thái tắt và Hibernate ở `ddl-auto=validate`. Backend hiện tại cần schema đã áp dụng V12 cho cơ chế thu hồi phiên.
+- Khi chạy ứng dụng, giữ Flyway ở trạng thái tắt và Hibernate ở `ddl-auto=validate`. Local development/UAT hiện tại yêu cầu V1–V18 đúng history/checksum; V12 phục vụ thu hồi phiên và V13 bổ sung bảng rejection cho Adjustment.
 - Nếu schema thiếu migration hoặc lịch sử không khớp, dừng khởi động và đối chiếu runbook. Việc áp dụng migration là bước riêng, cần xác minh đích, lịch sử, backup và các điều kiện của runbook trước khi thực thi.
 - Giữ thông tin kết nối trong môi trường tiến trình. Dùng CLI riêng khi cần cấp tài khoản phát triển. Xem [runbook V12](docs/session-revocation-rollout.md), [rollout phân quyền](docs/authorization-runtime-permission-rollout.md) và [hướng dẫn cấp ADMIN đầu tiên](docs/local-admin-bootstrap.md).
 

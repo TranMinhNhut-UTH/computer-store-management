@@ -1,0 +1,654 @@
+{
+  "version": 1,
+  "description": "Dữ liệu UAT giả lập; giá minh họa VND, không phải báo giá thương mại.",
+  "categories": [
+    {
+      "key": "C01",
+      "code": "CPU",
+      "name": "Bộ vi xử lý"
+    },
+    {
+      "key": "C02",
+      "code": "MAIN",
+      "name": "Bo mạch chủ"
+    },
+    {
+      "key": "C03",
+      "code": "RAM",
+      "name": "Bộ nhớ RAM"
+    },
+    {
+      "key": "C04",
+      "code": "SSD",
+      "name": "Ổ cứng SSD"
+    },
+    {
+      "key": "C05",
+      "code": "GPU",
+      "name": "Card đồ họa"
+    },
+    {
+      "key": "C06",
+      "code": "PSU",
+      "name": "Nguồn máy tính"
+    },
+    {
+      "key": "C07",
+      "code": "CASE",
+      "name": "Vỏ máy tính"
+    },
+    {
+      "key": "C08",
+      "code": "MON",
+      "name": "Màn hình"
+    }
+  ],
+  "products": [
+    {
+      "key": "P001",
+      "category": "C01",
+      "name": "Intel Core i5-12400F",
+      "price": "2890000",
+      "unitCost": "2167000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "10"
+    },
+    {
+      "key": "P002",
+      "category": "C01",
+      "name": "Intel Core i5-13400F",
+      "price": "4190000",
+      "unitCost": "3142000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "11"
+    },
+    {
+      "key": "P003",
+      "category": "C01",
+      "name": "Intel Core i7-14700",
+      "price": "8790000",
+      "unitCost": "6592000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "12"
+    },
+    {
+      "key": "P004",
+      "category": "C01",
+      "name": "AMD Ryzen 5 5600",
+      "price": "2490000",
+      "unitCost": "1867000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "13"
+    },
+    {
+      "key": "P005",
+      "category": "C01",
+      "name": "AMD Ryzen 7 7700",
+      "price": "6390000",
+      "unitCost": "4792000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "14"
+    },
+    {
+      "key": "P006",
+      "category": "C02",
+      "name": "ASUS PRIME H610M-K",
+      "price": "1890000",
+      "unitCost": "1417000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "10"
+    },
+    {
+      "key": "P007",
+      "category": "C02",
+      "name": "MSI PRO B760M-A WIFI",
+      "price": "3390000",
+      "unitCost": "2542000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "11"
+    },
+    {
+      "key": "P008",
+      "category": "C02",
+      "name": "Gigabyte B550M DS3H",
+      "price": "2290000",
+      "unitCost": "1717000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "12"
+    },
+    {
+      "key": "P009",
+      "category": "C02",
+      "name": "ASRock B650M Pro RS",
+      "price": "3590000",
+      "unitCost": "2692000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "13"
+    },
+    {
+      "key": "P010",
+      "category": "C02",
+      "name": "ASUS TUF B760-PLUS",
+      "price": "4290000",
+      "unitCost": "3217000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "14"
+    },
+    {
+      "key": "P011",
+      "category": "C03",
+      "name": "Kingston Fury 16GB DDR4 3200",
+      "price": "890000",
+      "unitCost": "667000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "10"
+    },
+    {
+      "key": "P012",
+      "category": "C03",
+      "name": "Corsair Vengeance 32GB DDR4",
+      "price": "1690000",
+      "unitCost": "1267000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "11"
+    },
+    {
+      "key": "P013",
+      "category": "C03",
+      "name": "G.Skill Ripjaws 16GB DDR4",
+      "price": "850000",
+      "unitCost": "637000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "12"
+    },
+    {
+      "key": "P014",
+      "category": "C03",
+      "name": "Kingston Fury 32GB DDR5",
+      "price": "2490000",
+      "unitCost": "1867000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "13"
+    },
+    {
+      "key": "P015",
+      "category": "C03",
+      "name": "TeamGroup Elite 16GB DDR5",
+      "price": "1190000",
+      "unitCost": "892000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "14"
+    },
+    {
+      "key": "P016",
+      "category": "C04",
+      "name": "Kingston NV2 500GB NVMe",
+      "price": "790000",
+      "unitCost": "592000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "10"
+    },
+    {
+      "key": "P017",
+      "category": "C04",
+      "name": "WD Blue SN580 1TB",
+      "price": "1590000",
+      "unitCost": "1192000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "11"
+    },
+    {
+      "key": "P018",
+      "category": "C04",
+      "name": "Samsung 990 EVO 1TB",
+      "price": "2190000",
+      "unitCost": "1642000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "12"
+    },
+    {
+      "key": "P019",
+      "category": "C04",
+      "name": "Crucial P3 Plus 2TB",
+      "price": "2990000",
+      "unitCost": "2242000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "13"
+    },
+    {
+      "key": "P020",
+      "category": "C04",
+      "name": "Lexar NM790 1TB",
+      "price": "1890000",
+      "unitCost": "1417000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "14"
+    },
+    {
+      "key": "P021",
+      "category": "C05",
+      "name": "ASUS Dual RTX 4060 8GB",
+      "price": "7890000",
+      "unitCost": "5917000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "10"
+    },
+    {
+      "key": "P022",
+      "category": "C05",
+      "name": "MSI Ventus RTX 4070 12GB",
+      "price": "13990000",
+      "unitCost": "10492000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "11"
+    },
+    {
+      "key": "P023",
+      "category": "C05",
+      "name": "Gigabyte RTX 4060 Ti 8GB",
+      "price": "10490000",
+      "unitCost": "7867000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "12"
+    },
+    {
+      "key": "P024",
+      "category": "C05",
+      "name": "Sapphire RX 7600 8GB",
+      "price": "6990000",
+      "unitCost": "5242000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "13"
+    },
+    {
+      "key": "P025",
+      "category": "C05",
+      "name": "ASRock RX 6600 8GB",
+      "price": "4790000",
+      "unitCost": "3592000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "14"
+    },
+    {
+      "key": "P026",
+      "category": "C06",
+      "name": "Corsair CX550 550W",
+      "price": "1090000",
+      "unitCost": "817000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "10"
+    },
+    {
+      "key": "P027",
+      "category": "C06",
+      "name": "Cooler Master MWE 650W",
+      "price": "1390000",
+      "unitCost": "1042000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "11"
+    },
+    {
+      "key": "P028",
+      "category": "C06",
+      "name": "MSI MAG A650BN 650W",
+      "price": "1190000",
+      "unitCost": "892000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "12"
+    },
+    {
+      "key": "P029",
+      "category": "C06",
+      "name": "Seasonic Focus GX 750W",
+      "price": "2890000",
+      "unitCost": "2167000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "13"
+    },
+    {
+      "key": "P030",
+      "category": "C06",
+      "name": "DeepCool PK650D 650W",
+      "price": "1290000",
+      "unitCost": "967000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "14"
+    },
+    {
+      "key": "P031",
+      "category": "C07",
+      "name": "Montech Air 100 Lite",
+      "price": "990000",
+      "unitCost": "742000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "10"
+    },
+    {
+      "key": "P032",
+      "category": "C07",
+      "name": "DeepCool Matrexx 40",
+      "price": "790000",
+      "unitCost": "592000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "11"
+    },
+    {
+      "key": "P033",
+      "category": "C07",
+      "name": "Corsair 4000D Airflow",
+      "price": "2190000",
+      "unitCost": "1642000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "12"
+    },
+    {
+      "key": "P034",
+      "category": "C07",
+      "name": "Cooler Master Q300L",
+      "price": "1090000",
+      "unitCost": "817000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "13"
+    },
+    {
+      "key": "P035",
+      "category": "C07",
+      "name": "MSI MAG Forge 120A",
+      "price": "1190000",
+      "unitCost": "892000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "14"
+    },
+    {
+      "key": "P036",
+      "category": "C08",
+      "name": "LG 24MR400 24 inch",
+      "price": "2290000",
+      "unitCost": "1717000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "10"
+    },
+    {
+      "key": "P037",
+      "category": "C08",
+      "name": "ASUS VA24EHF 24 inch",
+      "price": "2490000",
+      "unitCost": "1867000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "11"
+    },
+    {
+      "key": "P038",
+      "category": "C08",
+      "name": "Dell P2425H 24 inch",
+      "price": "4590000",
+      "unitCost": "3442000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "12"
+    },
+    {
+      "key": "P039",
+      "category": "C08",
+      "name": "AOC 24G4 24 inch",
+      "price": "3390000",
+      "unitCost": "2542000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "13"
+    },
+    {
+      "key": "P040",
+      "category": "C08",
+      "name": "Samsung LS27C310 27 inch",
+      "price": "2990000",
+      "unitCost": "2242000",
+      "minStockLevel": "3",
+      "openingPurchaseQuantity": "14"
+    }
+  ],
+  "suppliers": [
+    {
+      "key": "NCC01",
+      "name": "Linh Kiện Sao Việt (giả lập UAT)",
+      "phone": "0000000101",
+      "email": "ncc01@csm-uat.invalid",
+      "address": "Địa chỉ giả lập nhà cung cấp số 1",
+      "notes": "Hồ sơ mẫu, không liên hệ thực tế"
+    },
+    {
+      "key": "NCC02",
+      "name": "Máy Tính An Phát (giả lập UAT)",
+      "phone": "0000000102",
+      "email": "ncc02@csm-uat.invalid",
+      "address": "Địa chỉ giả lập nhà cung cấp số 2",
+      "notes": "Hồ sơ mẫu, không liên hệ thực tế"
+    },
+    {
+      "key": "NCC03",
+      "name": "Công Nghệ Bình Minh (giả lập UAT)",
+      "phone": "0000000103",
+      "email": "ncc03@csm-uat.invalid",
+      "address": "Địa chỉ giả lập nhà cung cấp số 3",
+      "notes": "Hồ sơ mẫu, không liên hệ thực tế"
+    },
+    {
+      "key": "NCC04",
+      "name": "Phân Phối Hồng Hà (giả lập UAT)",
+      "phone": "0000000104",
+      "email": "ncc04@csm-uat.invalid",
+      "address": "Địa chỉ giả lập nhà cung cấp số 4",
+      "notes": "Hồ sơ mẫu, không liên hệ thực tế"
+    },
+    {
+      "key": "NCC05",
+      "name": "Thiết Bị Đại Việt (giả lập UAT)",
+      "phone": "0000000105",
+      "email": "ncc05@csm-uat.invalid",
+      "address": "Địa chỉ giả lập nhà cung cấp số 5",
+      "notes": "Hồ sơ mẫu, không liên hệ thực tế"
+    },
+    {
+      "key": "NCC06",
+      "name": "Điện Tử Minh Tâm (giả lập UAT)",
+      "phone": "0000000106",
+      "email": "ncc06@csm-uat.invalid",
+      "address": "Địa chỉ giả lập nhà cung cấp số 6",
+      "notes": "Hồ sơ mẫu, không liên hệ thực tế"
+    }
+  ],
+  "customers": [
+    {
+      "key": "KH01",
+      "fullName": "Khách UAT 01 - Nguyễn An",
+      "phone": "0000000001",
+      "email": "kh01@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 1",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH02",
+      "fullName": "Khách UAT 02 - Trần Bình",
+      "phone": "0000000002",
+      "email": "kh02@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 2",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH03",
+      "fullName": "Khách UAT 03 - Lê Chi",
+      "phone": "0000000003",
+      "email": "kh03@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 3",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH04",
+      "fullName": "Khách UAT 04 - Phạm Dũng",
+      "phone": "0000000004",
+      "email": "kh04@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 4",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH05",
+      "fullName": "Khách UAT 05 - Hoàng Hà",
+      "phone": "0000000005",
+      "email": "kh05@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 5",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH06",
+      "fullName": "Khách UAT 06 - Vũ Hạnh",
+      "phone": "0000000006",
+      "email": "kh06@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 6",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH07",
+      "fullName": "Khách UAT 07 - Đặng Hòa",
+      "phone": "0000000007",
+      "email": "kh07@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 7",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH08",
+      "fullName": "Khách UAT 08 - Bùi Hương",
+      "phone": "0000000008",
+      "email": "kh08@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 8",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH09",
+      "fullName": "Khách UAT 09 - Đỗ Khang",
+      "phone": "0000000009",
+      "email": "kh09@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 9",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH10",
+      "fullName": "Khách UAT 10 - Hồ Lan",
+      "phone": "0000000010",
+      "email": "kh10@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 10",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH11",
+      "fullName": "Khách UAT 11 - Ngô Linh",
+      "phone": "0000000011",
+      "email": "kh11@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 11",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH12",
+      "fullName": "Khách UAT 12 - Dương Long",
+      "phone": "0000000012",
+      "email": "kh12@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 12",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH13",
+      "fullName": "Khách UAT 13 - Lý Mai",
+      "phone": "0000000013",
+      "email": "kh13@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 13",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH14",
+      "fullName": "Khách UAT 14 - Phan Minh",
+      "phone": "0000000014",
+      "email": "kh14@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 14",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH15",
+      "fullName": "Khách UAT 15 - Võ Nam",
+      "phone": "0000000015",
+      "email": "kh15@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 15",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH16",
+      "fullName": "Khách UAT 16 - Đinh Ngọc",
+      "phone": "0000000016",
+      "email": "kh16@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 16",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH17",
+      "fullName": "Khách UAT 17 - Tạ Phúc",
+      "phone": "0000000017",
+      "email": "kh17@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 17",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH18",
+      "fullName": "Khách UAT 18 - Mai Quân",
+      "phone": "0000000018",
+      "email": "kh18@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 18",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH19",
+      "fullName": "Khách UAT 19 - Cao Thảo",
+      "phone": "0000000019",
+      "email": "kh19@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 19",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    },
+    {
+      "key": "KH20",
+      "fullName": "Khách UAT 20 - Tô Vân",
+      "phone": "0000000020",
+      "email": "kh20@csm-uat.invalid",
+      "address": "Địa chỉ khách giả lập số 20",
+      "notes": "Thông tin hoàn toàn giả lập, không dùng để liên hệ"
+    }
+  ],
+  "employees": [
+    {
+      "key": "sales01",
+      "role": "SALES_STAFF",
+      "fullName": "Nhân viên UAT bán hàng 01"
+    },
+    {
+      "key": "sales02",
+      "role": "SALES_STAFF",
+      "fullName": "Nhân viên UAT bán hàng 02"
+    },
+    {
+      "key": "warehouse01",
+      "role": "WAREHOUSE_STAFF",
+      "fullName": "Nhân viên UAT kho 01"
+    },
+    {
+      "key": "warehouse02",
+      "role": "WAREHOUSE_STAFF",
+      "fullName": "Nhân viên UAT kho 02"
+    }
+  ],
+  "expected": {
+    "employeesIncludingExistingAdminManager": 6,
+    "categories": 8,
+    "products": 40,
+    "suppliers": 6,
+    "customers": 20,
+    "purchases": 8,
+    "salesOrders": 20,
+    "returns": 3,
+    "stocktakes": 3,
+    "adjustments": 2
+  }
+}
