@@ -38,6 +38,9 @@ public class CategoryController {
         return categories.update(id, input);
     }
 
+    @PostMapping("/{id}/reactivate")
+    public CategoryResponse reactivate(@PathVariable String id) { return categories.reactivate(id); }
+
     @PostMapping("/{id}/deactivate")
     public CategoryResponse deactivate(@PathVariable String id) { return categories.deactivate(id); }
 }

@@ -1,12 +1,14 @@
+import { DocumentCode } from '../../components/ui/DocumentCode.jsx'
+import { formatVietnameseDate } from '../../format/vietnameseDate.js'
+import { formatVnd } from '../../format/display.js'
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { paymentClient, paymentMethods, validPaymentAmount } from '../../api/payments.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { TextInput } from '../../components/ui/TextInput.jsx'
 import { RecordPagination } from '../../components/ui/RecordPagination.jsx'
 
-const currency = new Intl.NumberFormat('vi-VN')
-const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
-const money = value => value === null ? 'Không áp dụng' : currency.format(BigInt(value)) + ' ₫'
+const money = formatVnd
 
 export function PaymentPanel({ orderId, permissions = [], client = paymentClient, refreshKey = 0 }) {
   if (!permissions.includes('PAYMENT_READ')) return null
@@ -104,7 +106,7 @@ function OrderPayments({ orderId, client, canRecord, refreshKey }) {
     {loading && <p role="status">Đang tải thanh toán…</p>}
     {readError && <><p role="alert">{readError}</p>
       <Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Tải lại</Button></>}
-    {notice && <p role="status">{notice}</p>}
+    {notice && <SuccessNotice>{notice}</SuccessNotice>}
     {writeError && <p role="alert">{writeError}</p>}
     {result && <>
       <dl>
@@ -115,7 +117,7 @@ function OrderPayments({ orderId, client, canRecord, refreshKey }) {
       <h3>Lịch sử thanh toán</h3>
       {result.items.length === 0 ? <p>Chưa có khoản thanh toán.</p>
         : <ul>{result.items.map(item => <li key={item.paymentNo}>
-          {item.paymentNo} · {money(item.amount)} · {paymentMethods[item.method]} · {dateTime.format(new Date(item.paidAt))}
+          <DocumentCode value={item.paymentNo}/> · {money(item.amount)} · {paymentMethods[item.method]} · {formatVietnameseDate(item.paidAt,{withTime:true})}
           {' · '}{item.status === 'VOIDED' ? 'Đã vô hiệu' : 'Đã ghi nhận'}
         </li>)}</ul>}
       <RecordPagination result={result} noun="khoản thanh toán" onPage={next => { setLoading(true); setPage(next) }} />
@@ -123,6 +125,7 @@ function OrderPayments({ orderId, client, canRecord, refreshKey }) {
     {canRecord && pendingKey && !retry && <p role="status">Có khoản thu chưa xác nhận. Kiểm tra lịch sử, sau đó nhập lại đúng số tiền và phương thức để thử lại với cùng mã yêu cầu.</p>}
     {canRecord && !readError && (payable || retry || pendingKey) && <form onSubmit={submit}>
       <fieldset disabled={saving || Boolean(retry)}>
+        {result && !retry && !pendingKey && <Button variant="secondary" onClick={()=>setAmount(result.outstandingAmount)}>Điền số còn phải thu</Button>}
         <TextInput label="Số tiền thu" value={amount} inputMode="numeric" maxLength={19}
           onChange={event => setAmount(event.target.value)} />
         <label className="csm-field">Phương thức

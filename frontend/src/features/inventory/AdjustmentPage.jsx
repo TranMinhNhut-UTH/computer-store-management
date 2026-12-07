@@ -1,3 +1,4 @@
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useState } from 'react'
 import { adjustmentClient } from '../../api/adjustments.js'
 import { stocktakeClient } from '../../api/stocktakes.js'
@@ -125,7 +126,7 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
   return <section className="inventory-page">
     <PageHeader title="Điều chỉnh tồn kho" description="Proposal chỉ thay đổi số dư sau khi Manager khác người đề xuất duyệt." actions={canPropose && !creating && !selected && <Button onClick={beginProposal}>Tạo proposal từ kiểm kê</Button>} />
     <Card>
-      {notice && <p className="message message-success" role="status">{notice}</p>}
+      {notice && <SuccessNotice>{notice}</SuccessNotice>}
       {failure && <ListError status={failure.status} message={errorText(failure)} onRetry={() => setReload(value => value + 1)} />}
       {!creating && !selected && <>
         {!ready && <LoadingState label="Đang tải phiếu điều chỉnh…" />}

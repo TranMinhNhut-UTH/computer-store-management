@@ -56,7 +56,7 @@ class CustomerServiceTest {
     @Test void listEscapesWildcardsAndUsesStablePagination() {
         var page = PageRequest.of(0, 20, Sort.by("fullName", "id"));
         when(repo.search("%x!%!_!!%", false, page)).thenReturn(new PageImpl<>(List.of(customer())));
-        when(policy.availableActions(CUSTOMER_READ, CUSTOMER_CREATE, CUSTOMER_UPDATE, CUSTOMER_DEACTIVATE))
+        when(policy.availableActions(CUSTOMER_READ, CUSTOMER_CREATE, CUSTOMER_UPDATE, CUSTOMER_DEACTIVATE, CUSTOMER_REACTIVATE))
                 .thenReturn(List.of("CUSTOMER_UPDATE"));
         var result = service.list(" x%_! ", false, 0, 20);
         assertEquals(List.of("CUSTOMER_UPDATE"), result.allowedActions());

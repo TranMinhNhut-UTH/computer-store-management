@@ -36,7 +36,7 @@ class PermissionCatalogManifestTest {
     @Test void everyEligibleCodeCanBeValidatedIndividuallyWithoutBecomingAnApprovedSeed() {
         var eligible = Arrays.stream(PermissionCode.values())
                 .filter(code -> code.status() == PermissionCode.Status.APPROVED).toList();
-        assertEquals(57, eligible.size());
+        assertEquals(61, eligible.size());
         for (var code : eligible) {
             assertEquals(List.of(entry(code.code())),
                     PermissionCatalogManifest.validate(List.of(entry(code.code()))).entries());

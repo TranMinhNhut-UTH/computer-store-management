@@ -37,6 +37,9 @@ public class SupplierController {
         return suppliers.update(id, input);
     }
 
+    @PostMapping("/{id}/reactivate")
+    public SupplierResponse reactivate(@PathVariable String id) { return suppliers.reactivate(id); }
+
     @PostMapping("/{id}/deactivate")
     public SupplierResponse deactivate(@PathVariable String id) { return suppliers.deactivate(id); }
 }

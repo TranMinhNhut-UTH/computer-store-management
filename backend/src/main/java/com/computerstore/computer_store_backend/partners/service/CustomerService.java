@@ -39,7 +39,7 @@ public class CustomerService {
     }
 
     public CustomerPageResponse list(String q, Boolean active, int page, int size) {
-        var actions = permissions.availableActions(CUSTOMER_READ, CUSTOMER_CREATE, CUSTOMER_UPDATE, CUSTOMER_DEACTIVATE)
+        var actions = permissions.availableActions(CUSTOMER_READ, CUSTOMER_CREATE, CUSTOMER_UPDATE, CUSTOMER_DEACTIVATE, CUSTOMER_REACTIVATE)
                 .stream().filter(code -> !CUSTOMER_DEACTIVATE.code().equals(code)
                     || permissions.hasRole(CUSTOMER_DEACTIVATE, com.computerstore.computer_store_backend.identity.authorization.EmployeeRole.MANAGER)).toList();
         var pagination = ListPagination.request(page, size, "fullName", CustomerService::invalid);
@@ -78,6 +78,17 @@ public class CustomerService {
         var customer = locked(id);
         rejectDuplicate(values.code(), customer.getId());
         applyInformation(customer, values, input);
+        customer.setUpdatedAt(time.now());
+        return response(save(customer));
+    }
+
+    @Transactional
+    public CustomerResponse reactivate(String id) {
+        permissions.requirePermissionForRole(com.computerstore.computer_store_backend.identity.authorization.PermissionCode.CUSTOMER_REACTIVATE,
+                com.computerstore.computer_store_backend.identity.authorization.EmployeeRole.MANAGER);
+        var customer = locked(id);
+        if (Boolean.TRUE.equals(customer.getActive())) throw conflict("The record is already active.");
+        customer.setActive(true);
         customer.setUpdatedAt(time.now());
         return response(save(customer));
     }

@@ -1,3 +1,4 @@
+import com.computerstore.computer_store_backend.operations.uat.v1.UatPolicyMigrationRunner;
 import com.mysql.cj.jdbc.MysqlDataSource;
 import com.computerstore.computer_store_backend.operations.runtime.v1.*;
 import com.computerstore.computer_store_backend.operations.finalpolicy.v1.FinalPolicyMigrationRunner;
@@ -10,7 +11,9 @@ import java.util.*;
 /** Operator-only V19 orchestration: exact preflight, fresh backup, isolated restore, at most one runner execution. */
 class RuntimePermissionRollout {
  public static void main(String[] args) {
-  if(Arrays.equals(args,new String[]{"--apply-v19-v20","--writers-stopped"})) {
+  if(Arrays.equals(args,new String[]{"--apply-v21","--writers-stopped"})) runStage(new String[]{"--apply-v19","--writers-stopped"},21);
+  else if(Arrays.equals(args,new String[]{"--preflight-v21","--writers-stopped"})) runStage(new String[]{"--preflight-v19","--writers-stopped"},21);
+  else if(Arrays.equals(args,new String[]{"--apply-v19-v20","--writers-stopped"})) {
    runStage(new String[]{"--apply-v19","--writers-stopped"},19);
    runStage(new String[]{"--apply-v19","--writers-stopped"},20); // Only reached after V19 read-back PASS.
   } else if(Arrays.equals(args,new String[]{"--apply-v20-only","--writers-stopped"})) runStage(new String[]{"--apply-v19","--writers-stopped"},20);
@@ -49,7 +52,7 @@ class RuntimePermissionRollout {
    Files.writeString(report,"PASS: live V1-V"+(target-1)+" checksums, permitted grants, frozen data; fresh backup SHA-256 "+hash+"; isolated MySQL 8.0.46 restore ALL table fingerprints MATCH.\n",StandardOpenOption.APPEND);
    if(!apply){Files.writeString(report,"V"+target+" NOT RUN. Keep writers frozen; invoke explicit -Apply for a new guarded run.\n",StandardOpenOption.APPEND);System.out.println("PREFLIGHT PASS; V"+target+" NOT RUN. Evidence: "+report);return;}
    phase="V"+target+" execution ONCE";sourceUnchanged(repo);
-   var runner=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin/java.exe").toString(),"-cp",System.getProperty("java.class.path"),target==19?RuntimePermissionMigrationRunner.class.getName():FinalPolicyMigrationRunner.class.getName(),target==19?"--apply-approved-runtime-permissions":"--apply-approved-final-v1","--confirm-target=computer_store_dev").redirectErrorStream(true);
+   var runner=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin/java.exe").toString(),"-cp",System.getProperty("java.class.path"),target==19?RuntimePermissionMigrationRunner.class.getName():target==20?FinalPolicyMigrationRunner.class.getName():UatPolicyMigrationRunner.class.getName(),target==19?"--apply-approved-runtime-permissions":target==20?"--apply-approved-final-v1":"--apply-approved-uat-v1","--confirm-target=computer_store_dev").redirectErrorStream(true);
    runRunner(runner,report); // Never retry or repair, even if history insertion fails after DML commit.
    phase="read-back";
    try(var c=source.getConnection()) {
@@ -58,7 +61,7 @@ class RuntimePermissionRollout {
     var after=IsolatedRestore.snapshot(c);for(String table:before.keySet())if(!Set.of("permission","role_permission","flyway_schema_history").contains(table))DevelopmentDatabase.require(before.get(table).equals(after.get(table)),"Business/account data changed");
     DevelopmentDatabase.require(schema.equals(schema(c)),"Unexpected schema change");c.rollback();
    }
-   Files.writeString(report,"PASS: V"+target+" SUCCESS checksum "+(target==19?-1747038565:-63371400)+"; exact runtime "+(target==19?"53 codes/76 grants":"57 codes/81 grants")+"; all original rows/passwords/roles/audit SAME; schema SAME. No seed/startup.\n",StandardOpenOption.APPEND);
+   Files.writeString(report,"PASS: V"+target+" SUCCESS checksum "+(target==19?-1747038565:target==20?-63371400:-1557248784)+"; exact runtime "+(target==19?"53 codes/76 grants":target==20?"57 codes/81 grants":"61 codes/85 grants")+"; all original rows/passwords/roles/audit SAME; schema SAME. No seed/startup.\n",StandardOpenOption.APPEND);
    System.out.println("ROLLOUT PASS. Evidence: "+report);
   } catch(Throwable failure) {
    String reason=(failure instanceof DevelopmentDatabase.Blocked || failure instanceof IsolatedRestore.Blocked)?failure.getMessage():"Inspect target/history/grants and private tool evidence";
@@ -69,13 +72,14 @@ class RuntimePermissionRollout {
  }
  static void verifyStage(Connection c,int target,boolean applied)throws Exception {
   if(target==19){RuntimePermissionMigrationRunner.verifyHistory(c,applied?19:18);RuntimePermissionMigrationRunner.verifyGrants(c,applied);}
+  else if(target==21) {UatPolicyMigrationRunner.verifyHistory(c,applied?21:20);UatPolicyMigrationRunner.verifyGrants(c,applied);}
   else {FinalPolicyMigrationRunner.verifyHistory(c,applied?20:19);FinalPolicyMigrationRunner.verifyGrants(c,applied);}
  }
  static void runRunner(ProcessBuilder builder,Path report)throws Exception {
   Process process=builder.start();var reader=java.util.concurrent.Executors.newSingleThreadExecutor();
   var output=reader.submit(()->{
    try(var lines=new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8))) {
-    String line;while((line=lines.readLine())!=null)if(line.startsWith("V19 FAILURE phase=") || line.startsWith("V19 VALIDATION ") || line.startsWith("V19 VALIDATION_DIAGNOSTIC ") || line.startsWith("PASS: V19 ") || line.startsWith("V20 FAILURE phase=") || line.startsWith("V20 VALIDATION ") || line.startsWith("V20 VALIDATION_DIAGNOSTIC ") || line.startsWith("PASS: V20 ")) {
+    String line;while((line=lines.readLine())!=null)if(line.startsWith("V19 FAILURE phase=") || line.startsWith("V19 VALIDATION ") || line.startsWith("V19 VALIDATION_DIAGNOSTIC ") || line.startsWith("PASS: V19 ") || line.startsWith("V21 FAILURE phase=") || line.startsWith("V21 VALIDATION ") || line.startsWith("V21 VALIDATION_DIAGNOSTIC ") || line.startsWith("PASS: V21 ") || line.startsWith("V20 FAILURE phase=") || line.startsWith("V20 VALIDATION ") || line.startsWith("V20 VALIDATION_DIAGNOSTIC ") || line.startsWith("PASS: V20 ")) {
      Files.writeString(report,line+"\n",StandardOpenOption.APPEND);System.out.println(line);
     }
    }return null;

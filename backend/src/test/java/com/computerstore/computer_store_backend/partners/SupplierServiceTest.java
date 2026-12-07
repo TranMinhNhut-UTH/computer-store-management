@@ -81,7 +81,7 @@ class SupplierServiceTest {
     @Test void listEscapesWildcardsAndUsesStablePagination() {
         var page = PageRequest.of(0, 20, Sort.by("name", "id"));
         when(repo.search("%x!%!_!!%", false, page)).thenReturn(new PageImpl<>(List.of(supplier())));
-        when(policy.availableActions(SUPPLIER_READ, SUPPLIER_CREATE, SUPPLIER_UPDATE, SUPPLIER_DEACTIVATE))
+        when(policy.availableActions(SUPPLIER_READ, SUPPLIER_CREATE, SUPPLIER_UPDATE, SUPPLIER_DEACTIVATE, SUPPLIER_REACTIVATE))
                 .thenReturn(List.of("SUPPLIER_UPDATE"));
         var result = service.list(" x%_! ", false, 0, 20);
         assertEquals(List.of("SUPPLIER_UPDATE"), result.allowedActions());

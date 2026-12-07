@@ -68,8 +68,10 @@ export function createSalesClient(fetchRequest = globalThis.fetch.bind(globalThi
   }
 
   return {
-    async list({ status = '', from = '', to = '', page = 0, size = 20 } = {}, options = {}) {
+    async list({ status = '', from = '', to = '', q = '', creator = '', page = 0, size = 20 } = {}, options = {}) {
       const params = new URLSearchParams({ page: String(page), size: String(size) })
+      if (q) params.set('q', q)
+      if (creator) params.set('creator', creator)
       if (status) params.set('status', status)
       if (from) params.set('from', from)
       if (to) params.set('to', to)

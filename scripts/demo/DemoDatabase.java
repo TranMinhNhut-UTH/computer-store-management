@@ -1,3 +1,5 @@
+import com.computerstore.computer_store_backend.operations.uat.v1.V21__uat_lifecycle_permissions;
+import com.computerstore.computer_store_backend.operations.uat.v1.V21__uat_lifecycle_permissions;
 import com.computerstore.computer_store_backend.operations.finalpolicy.v1.V20__final_v1_permissions;
 import com.computerstore.computer_store_backend.operations.runtime.v1.V19__reconcile_foundational_permissions;
 import com.mysql.cj.jdbc.MysqlDataSource;
@@ -40,6 +42,8 @@ class DemoDatabase {
         var expected = new java.util.HashSet<>(RELEASE_GRANTS);
         expected.addAll(V19__reconcile_foundational_permissions.PAIRS);
         expected.addAll(V20__final_v1_permissions.PAIRS);
+        expected.addAll(V21__uat_lifecycle_permissions.PAIRS);
+        expected.addAll(V21__uat_lifecycle_permissions.PAIRS);
         for (String row : REFERENCE_GRANTS) {
             String[] parts = row.split(":");
             for (String code : parts[1].split(" ")) expected.add(parts[0] + ":" + code);
@@ -87,13 +91,13 @@ class DemoDatabase {
         }
         var flyway = Flyway.configure().dataSource(db).schemas(SCHEMA).defaultSchema(SCHEMA)
                 .locations(LOCATIONS).createSchemas(false).cleanDisabled(true)
-                .baselineOnMigrate(false).outOfOrder(false).javaMigrations(new V19__reconcile_foundational_permissions(),new V20__final_v1_permissions()).target("20").load();
+                .baselineOnMigrate(false).outOfOrder(false).javaMigrations(new V19__reconcile_foundational_permissions(),new V20__final_v1_permissions(),new V21__uat_lifecycle_permissions()).target("21").load();
         check(java.util.Arrays.stream(flyway.info().all()).map(row -> row.getVersion().getVersion()).toList()
-                .equals(List.of("1", "12", "13", "14", "15", "16", "17", "18", "19", "20")));
+                .equals(List.of("1", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "21")));
         // An older demo may be upgraded with the actual V16-V18 SQL, never with production runners.
         var migrated = flyway.migrate();
-        check(migrated.success && (initialize ? migrated.migrationsExecuted == 10
-                : migrated.migrationsExecuted == 0 || migrated.migrationsExecuted == 1 || migrated.migrationsExecuted == 2 || migrated.migrationsExecuted == 5));
+        check(migrated.success && (initialize ? migrated.migrationsExecuted == 11
+                : migrated.migrationsExecuted == 0 || migrated.migrationsExecuted == 1 || migrated.migrationsExecuted == 2 || migrated.migrationsExecuted == 3 || migrated.migrationsExecuted == 6));
         if (initialize) {
             check(demoPassword != null && demoPassword.length() >= 12
                     && demoPassword.getBytes(StandardCharsets.UTF_8).length <= 72);
@@ -103,7 +107,7 @@ class DemoDatabase {
             }
         }
         flyway.validate();
-        check(List.of("1", "12", "13", "14", "15", "16", "17", "18", "19", "20").equals(java.util.Arrays.stream(flyway.info().applied())
+        check(List.of("1", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "21").equals(java.util.Arrays.stream(flyway.info().applied())
                 .map(row -> row.getVersion().getVersion()).toList()));
         try (var c = db.getConnection()) {
             verify(c, args[0], data);
@@ -127,7 +131,7 @@ class DemoDatabase {
                 sql.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON csm_demo.* TO 'csm_demo_app'@'localhost'");
             }
         }
-        System.out.println("Demo migrations 1, 12-20 validated; exact reference and workflow grants verified.");
+        System.out.println("Demo migrations 1, 12-21 validated; exact reference and workflow grants verified.");
     }
 
     static void seed(Connection c, String hash) throws SQLException {

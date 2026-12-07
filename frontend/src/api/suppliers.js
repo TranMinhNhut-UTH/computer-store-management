@@ -4,7 +4,7 @@ import { ApiError, createApiTransport, validateListPage } from './client.js'
 const base = '/api/v1/suppliers'
 const idPattern = /^[1-9][0-9]{0,18}$/
 const fields = ['code', 'name', 'phone', 'email', 'address', 'notes']
-const actions = ['SUPPLIER_CREATE', 'SUPPLIER_UPDATE', 'SUPPLIER_DEACTIVATE']
+const actions = ['SUPPLIER_CREATE', 'SUPPLIER_UPDATE', 'SUPPLIER_DEACTIVATE', 'SUPPLIER_REACTIVATE']
 
 function supplier(value) {
   if (typeof value?.id !== 'string' || !idPattern.test(value.id)
@@ -49,6 +49,7 @@ export function createSupplierClient(fetchRequest = globalThis.fetch.bind(global
     async detail(id, options = {}) { return supplier(await request(path(id), options)) },
     create(values) { return mutate(base, 'POST', values) },
     update(id, values) { return mutate(path(id), 'PUT', values) },
+    reactivate(id) { return mutate(`${path(id)}/reactivate`, 'POST') },
     deactivate(id) { return mutate(`${path(id)}/deactivate`, 'POST') },
   }
 }

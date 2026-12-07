@@ -1,3 +1,5 @@
+import { DashboardPage } from '../features/dashboard/DashboardPage.jsx'
+import { SuccessNotice } from '../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Sidebar } from '../components/layout/Sidebar.jsx'
 import { Topbar } from '../components/layout/Topbar.jsx'
@@ -129,20 +131,11 @@ export function AppLayout({ user, onLogout, onChangePassword, changingPassword, 
     </dialog>}
     <div className="csm-shell-body"><Topbar title={current.label} username={user.username} menuOpen={mobile ? drawerOpen : !collapsed} menuIsDialog={mobile} onMenu={toggleNavigation} onLogout={onLogout} loggingOut={loggingOut} logoutDisabled={changingPassword} />
       <main id="main-content" className="csm-main" tabIndex={-1} ref={heading} aria-labelledby="page-title">
-        {error && <div className="message message-error" role="alert">{error}</div>}{notice && <p className="message message-success" role="status">{notice}</p>}
+        {error && <div className="message message-error" role="alert">{error}</div>}{notice && <SuccessNotice>{notice}</SuccessNotice>}
         {selectedId === 'account-security' ? <AccountSecurityPage onChangePassword={onChangePassword} disabled={changingPassword || loggingOut} />
           : BusinessPage ? <BusinessPage permissions={permissions} currentUserId={user.userId}
             overviewAccess={selectedId === 'reports' ? overviewAccess : undefined}
-            canViewStock={selectedId === 'products' && permissions.includes('INVENTORY_READ')} /> : selectedId === 'overview' ? <>
-          <PageHeader title={current.label} />
-          <Card aria-label={current.label}>
-            {capabilities.loading ? <LoadingState label="Đang tải quyền truy cập…" />
-              : capabilities.failed ? <><p className="message message-error" role="alert">Không thể tải quyền truy cập.</p>
-                <Button variant="secondary" onClick={() => setCapabilityAttempt(value => value + 1)}>Thử lại</Button></>
-              : <p className="csm-muted">{canBrowse
-                ? 'Chọn một chức năng trong thanh điều hướng.' : 'Tài khoản hiện chưa có quyền truy cập các chức năng đang hoạt động.'}</p>}
-          </Card>
-        </> : <>
+            canViewStock={selectedId === 'products' && permissions.includes('INVENTORY_READ')} /> : selectedId === 'overview' ? <DashboardPage permissions={permissions} overviewAccess={overviewAccess}/> : <>
           <PageHeader title={current.label} description="Không gian chức năng của Computer Store Management." actions={<StatusBadge>Chưa triển khai</StatusBadge>} />
           <Card aria-label={current.label}><EmptyState title="Chức năng chưa triển khai" description={`Mục ${current.label} hiện chỉ dùng để điều hướng. Chưa có dữ liệu hoặc thao tác nghiệp vụ.`} /></Card>
         </>}

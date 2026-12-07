@@ -229,7 +229,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"{{otherSalesUsername}}\",\n  \"fullName\": \"API separate Sales\",\n  \"password\": \"{{testPassword}}\",\n  \"roles\": [\n    \"SALES_STAFF\"\n  ]\n}",
+              "raw": "{\n  \"username\": \"{{otherSalesUsername}}\",\n  \"fullName\": \"API separate Sales\",\n  \"password\": \"{{testPassword}}\",\n  \"roles\": [\n    \"SALES_STAFF\"\n  ],\n  \"email\": \"{{otherSalesUsername}}@api.example.invalid\",\n  \"phone\": \"0900000000\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

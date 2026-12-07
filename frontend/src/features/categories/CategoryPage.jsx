@@ -1,3 +1,5 @@
+import { ReactivateAction } from '../../components/ui/ReactivateAction.jsx'
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { categoryClient } from '../../api/categories.js'
 import { Button } from '../../components/ui/Button.jsx'
@@ -24,7 +26,7 @@ export function categoryError(error, action) {
       : 'Truy cập bị từ chối. Bạn chưa được cấp quyền xem danh mục.'
     case 404: return 'Danh mục không còn tồn tại. Hãy đóng hộp thoại và tải lại danh sách.'
     case 409: return action === 'deactivate'
-      ? 'Không thể ngừng sử dụng danh mục. Nếu còn sản phẩm tham chiếu, Backend hiện từ chối thao tác này; trạng thái không hợp lệ cũng có thể gây xung đột.'
+      ? 'Danh mục còn sản phẩm đang kinh doanh. Hãy ngừng sử dụng hoặc chuyển danh mục của các sản phẩm đó trước.'
       : 'Mã danh mục có thể đã tồn tại hoặc dữ liệu đang xung đột. Vui lòng kiểm tra lại.'
     case 0: return 'Không thể kết nối đến máy chủ. Vui lòng thử lại sau.'
     default: return 'Chưa thể xử lý yêu cầu. Vui lòng thử lại sau.'
@@ -143,7 +145,7 @@ export function CategoryPage({ client = categoryClient, permissions = [] }) {
   return <div className="category-page">
     <PageHeader title="Quản lý danh mục" description="Tra cứu và quản lý thông tin danh mục sản phẩm."
       actions={allowed('create') && !error && <Button id="category-create" onClick={openCreate} disabled={(loading && !result) || Boolean(error)}>Tạo danh mục</Button>} />
-    {notice && <p role="status" className="message message-success">{notice}</p>}
+    {notice && <SuccessNotice>{notice}</SuccessNotice>}
     <Card aria-label="Danh sách danh mục">
       <RecordFilters label="Tìm kiếm danh mục" statusId="category-active" searchLabel="Tìm theo mã hoặc tên"
         searchName="q" maxLength={120} search={search} active={query.active}
@@ -164,7 +166,8 @@ export function CategoryPage({ client = categoryClient, permissions = [] }) {
             <td><div className="category-row-actions">
               <Button variant="secondary" onClick={() => openRecord(record, 'detail')} aria-label={`Xem danh mục ${record.code}`}>Xem</Button>
               {allowed('edit') && <Button variant="secondary" onClick={() => openRecord(record, 'edit')} aria-label={`Sửa danh mục ${record.code}`}>Sửa</Button>}
-              {record.active && allowed('deactivate') && <Button variant="secondary" className="category-deactivate" onClick={() => openRecord(record, 'deactivate')} aria-label={`Ngừng sử dụng danh mục ${record.code}`}>Ngừng sử dụng</Button>}</div></td>
+              <ReactivateAction onBegin={()=>setNotice('')} record={record} allowed={permissions.includes('CATEGORY_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã sử dụng lại hồ sơ, giữ nguyên lịch sử.');setRefresh(v=>v+1)}} />
+                {record.active && allowed('deactivate') && <Button variant="secondary" className="category-deactivate" onClick={() => openRecord(record, 'deactivate')} aria-label={`Ngừng sử dụng danh mục ${record.code}`}>Ngừng sử dụng</Button>}</div></td>
           </tr>)}</tbody></table>
         </div>
       </>}

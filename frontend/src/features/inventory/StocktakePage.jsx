@@ -1,3 +1,4 @@
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useState } from 'react'
 import { stocktakeClient } from '../../api/stocktakes.js'
 import { productClient } from '../../api/products.js'
@@ -78,7 +79,7 @@ export function StocktakePage({ permissions = [], client = stocktakeClient, prod
   return <section className="inventory-page stocktake-page">
     <PageHeader title="Kiểm kê" description="Chụp tồn theo SKU, ghi số đếm và theo dõi các mặt hàng đang bị khóa." actions={canStart && !creating && !detail && <Button onClick={beginCreate}>Bắt đầu kiểm kê</Button>} />
     <Card>
-      {notice && <p className="message message-success" role="status">{notice}</p>}
+      {notice && <SuccessNotice>{notice}</SuccessNotice>}
       {failure && <ListError status={failure.status} message={errorText(failure)} onRetry={() => setReload(value => value + 1)} />}
       {!creating && !detail && <>
         {!ready && <LoadingState label="Đang tải phiếu kiểm kê…" />}

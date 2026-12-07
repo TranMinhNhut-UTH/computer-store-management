@@ -16,4 +16,7 @@ public interface UserRoleRepository extends JpaRepository<UserRole, Long> {
 
     @Query("select count(distinct ur.user.id) from UserRole ur where ur.role.code = 'ADMIN' and ur.user.active = true")
     long activeAdmins();
+
+    @Query(value = "select count(*) from (select u.id from app_user u left join user_role ur on ur.user_id=u.id group by u.id having count(ur.id) <> 1) invalid_roles", nativeQuery = true)
+    long invalidRoleAccounts();
 }

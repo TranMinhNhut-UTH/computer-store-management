@@ -12,10 +12,10 @@ class PermissionCodeTest {
     private static final Set<String> EXPECTED_CODES = Set.of("""
             EMPLOYEE_READ EMPLOYEE_CREATE EMPLOYEE_UPDATE EMPLOYEE_LOCK EMPLOYEE_UNLOCK EMPLOYEE_ROLE_ASSIGN
             ROLE_READ PERMISSION_READ
-            CATEGORY_READ CATEGORY_CREATE CATEGORY_UPDATE CATEGORY_DEACTIVATE
-            PRODUCT_READ PRODUCT_CREATE PRODUCT_UPDATE PRODUCT_PRICE_UPDATE PRODUCT_DEACTIVATE
-            SUPPLIER_READ SUPPLIER_CREATE SUPPLIER_UPDATE SUPPLIER_DEACTIVATE
-            CUSTOMER_READ CUSTOMER_CREATE CUSTOMER_UPDATE CUSTOMER_DEACTIVATE
+            CATEGORY_READ CATEGORY_CREATE CATEGORY_UPDATE CATEGORY_DEACTIVATE CATEGORY_REACTIVATE
+            PRODUCT_READ PRODUCT_CREATE PRODUCT_UPDATE PRODUCT_PRICE_UPDATE PRODUCT_DEACTIVATE PRODUCT_REACTIVATE
+            SUPPLIER_READ SUPPLIER_CREATE SUPPLIER_UPDATE SUPPLIER_DEACTIVATE SUPPLIER_REACTIVATE
+            CUSTOMER_READ CUSTOMER_CREATE CUSTOMER_UPDATE CUSTOMER_DEACTIVATE CUSTOMER_REACTIVATE
             PURCHASE_READ PURCHASE_CREATE PURCHASE_UPDATE PURCHASE_CONFIRM PURCHASE_CANCEL
             INVENTORY_READ INVENTORY_LEDGER_READ STOCKTAKE_READ STOCKTAKE_START STOCKTAKE_COUNT
             ADJUSTMENT_READ ADJUSTMENT_PROPOSE ADJUSTMENT_APPROVE ADJUSTMENT_REJECT ADJUSTMENT_CANCEL
@@ -30,17 +30,17 @@ class PermissionCodeTest {
 
     @Test void containsExactlyTheSixtyContractCodesWithoutDuplicatesOrAdditions() {
         var codes = Arrays.stream(PermissionCode.values()).map(PermissionCode::code).toList();
-        assertEquals(60, codes.size());
-        assertEquals(60, Set.copyOf(codes).size());
+        assertEquals(64, codes.size());
+        assertEquals(64, Set.copyOf(codes).size());
         assertEquals(EXPECTED_CODES, Set.copyOf(codes));
     }
 
-    @Test void exactlyThreeCodesAreDeniedAndFiftySevenAreApproved() {
+    @Test void exactlyThreeCodesAreDeniedAndSixtyOneAreApproved() {
         var held = Arrays.stream(PermissionCode.values())
                 .filter(code -> code.status() == PermissionCode.Status.DENIED)
                 .map(PermissionCode::code).collect(Collectors.toSet());
         assertEquals(HELD_CODES, held);
-        assertEquals(57, Arrays.stream(PermissionCode.values())
+        assertEquals(61, Arrays.stream(PermissionCode.values())
                 .filter(code -> code.status() == PermissionCode.Status.APPROVED).count());
         assertEquals(Set.of(PermissionCode.Status.APPROVED, PermissionCode.Status.DENIED),
                 Set.of(PermissionCode.Status.values()));
@@ -67,10 +67,10 @@ class PermissionCodeTest {
         assertEquals(Map.ofEntries(
                 Map.entry(PermissionCode.Module.IDENTITY_EMPLOYEE, 6L),
                 Map.entry(PermissionCode.Module.ROLE_PERMISSION, 2L),
-                Map.entry(PermissionCode.Module.CATEGORY, 4L),
-                Map.entry(PermissionCode.Module.PRODUCT, 5L),
-                Map.entry(PermissionCode.Module.SUPPLIER, 4L),
-                Map.entry(PermissionCode.Module.CUSTOMER, 4L),
+                Map.entry(PermissionCode.Module.CATEGORY, 5L),
+                Map.entry(PermissionCode.Module.PRODUCT, 6L),
+                Map.entry(PermissionCode.Module.SUPPLIER, 5L),
+                Map.entry(PermissionCode.Module.CUSTOMER, 5L),
                 Map.entry(PermissionCode.Module.PURCHASING, 5L),
                 Map.entry(PermissionCode.Module.INVENTORY, 1L),
                 Map.entry(PermissionCode.Module.INVENTORY_LEDGER, 1L),

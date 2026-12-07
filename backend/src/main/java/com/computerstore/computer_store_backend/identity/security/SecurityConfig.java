@@ -77,13 +77,13 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout", "/api/v1/auth/change-password").authenticated()
                         // The service layer checks each operation's permission against current server grants.
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories", "/api/v1/categories/{id}").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/categories", "/api/v1/categories/{id}/deactivate").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/categories", "/api/v1/categories/{id}/deactivate", "/api/v1/categories/{id}/reactivate").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/categories/{id}").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/{id}").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/products", "/api/v1/products/{id}/deactivate").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products", "/api/v1/products/{id}/deactivate", "/api/v1/products/{id}/reactivate").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/products/{id}", "/api/v1/products/{id}/price").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/suppliers", "/api/v1/suppliers/{id}").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/suppliers", "/api/v1/suppliers/{id}/deactivate").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/suppliers", "/api/v1/suppliers/{id}/deactivate", "/api/v1/suppliers/{id}/reactivate").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/suppliers/{id}").authenticated();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/purchases", "/api/v1/purchases/{id}").authenticated()
                             .requestMatchers(HttpMethod.POST, "/api/v1/purchases", "/api/v1/purchases/{id}/confirm",
@@ -91,7 +91,7 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.PUT, "/api/v1/purchases/{id}",
                                     "/api/v1/purchases/{id}/items/{itemId}").authenticated()
                             .requestMatchers(HttpMethod.DELETE, "/api/v1/purchases/{id}/items/{itemId}").authenticated();
-                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/sales-orders", "/api/v1/sales-orders/{id}")
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/returns", "/api/v1/sales-orders", "/api/v1/sales-orders/{id}")
                             .authenticated()
                             .requestMatchers(HttpMethod.POST, "/api/v1/sales-orders", "/api/v1/sales-orders/{id}/confirm",
                                     "/api/v1/sales-orders/{id}/complete", "/api/v1/sales-orders/{id}/cancel",
@@ -113,6 +113,7 @@ public class SecurityConfig {
                                     "/api/v1/inventory/movements")
                             .authenticated();
                     if (inventoryWorkflows) {
+                        authorize.requestMatchers(HttpMethod.GET,"/api/v1/dashboard/pending-adjustments").authenticated();
                         authorize.requestMatchers(HttpMethod.GET, "/api/v1/stocktakes", "/api/v1/stocktakes/{id}",
                                         "/api/v1/adjustments", "/api/v1/adjustments/{id}").authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/stocktakes",
@@ -123,7 +124,7 @@ public class SecurityConfig {
                     }
                     if (customerReleased) {
                         authorize.requestMatchers(HttpMethod.GET, "/api/v1/customers", "/api/v1/customers/{id}").authenticated()
-                                .requestMatchers(HttpMethod.POST, "/api/v1/customers", "/api/v1/customers/{id}/deactivate").authenticated()
+                                .requestMatchers(HttpMethod.POST, "/api/v1/customers", "/api/v1/customers/{id}/deactivate", "/api/v1/customers/{id}/reactivate").authenticated()
                                 .requestMatchers(HttpMethod.PUT, "/api/v1/customers/{id}").authenticated();
                     }
                     if (staffManagement) {
@@ -134,6 +135,7 @@ public class SecurityConfig {
                                 .requestMatchers(HttpMethod.PUT, "/api/v1/employees/{id}", "/api/v1/employees/{id}/roles").authenticated();
                     }
                     if (payment) {
+                        authorize.requestMatchers(HttpMethod.GET,"/api/v1/dashboard/debt").authenticated();
                         authorize.requestMatchers(HttpMethod.GET, "/api/v1/sales-orders/{id}/payments", "/api/v1/sales-orders/{id}/refunds", "/api/v1/sales-orders/{id}/returns/{returnId}/refunds").authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/sales-orders/{id}/payments").authenticated();
                     }

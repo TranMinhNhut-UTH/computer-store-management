@@ -31,7 +31,7 @@ try {
     New-Item -ItemType Directory -Path $state -Force | Out-Null
     $attestation=Join-Path $state 'backend.json'
     @{pid=$process.Id;repo=$repo;jar=$jar;jarSha256=(Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash;url='http://127.0.0.1:8080';databaseUrl=$env:DB_URL;launcherSha256=(Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash} | ConvertTo-Json | Set-Content -LiteralPath $attestation -Encoding UTF8
-    Write-Host 'Development/UAT: http://127.0.0.1:8080 ; V1-V20 checked; four local gates enabled. Ctrl+C stops this backend.'
+    Write-Host 'Development/UAT: http://127.0.0.1:8080 ; V1-V21 checked; four local gates enabled. Ctrl+C stops this backend.'
     $process.WaitForExit()
     if ($process.ExitCode -ne 0) { throw 'Backend exited with an error; inspect its terminal output.' }
 } finally {

@@ -31,4 +31,12 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long> {
                     + "and (:from is null or o.createdAt >= :from) and (:to is null or o.createdAt < :to)")
     Page<SalesOrder> searchAll(@Param("status") SalesOrderStatus status, @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to, Pageable pageable);
+    String FILTER = " where (:actorId is null or o.createdBy.id=:actorId) and (:creator is null or lower(o.createdBy.username) like :creator escape '!' or lower(o.createdBy.fullName) like :creator escape '!') and (:pattern is null or lower(o.orderNo) like :pattern escape '!' or lower(c.fullName) like :pattern escape '!') and (:status is null or o.status=:status) and (:from is null or o.createdAt>=:from) and (:to is null or o.createdAt<:to)";
+
+    @Query(value="select o from SalesOrder o left join fetch o.customer c join fetch o.createdBy" + FILTER,
+        countQuery="select count(o) from SalesOrder o left join o.customer c" + FILTER)
+    Page<SalesOrder> searchFiltered(@Param("actorId") Long actorId, @Param("creator") String creator,
+        @Param("pattern") String pattern, @Param("status") SalesOrderStatus status,
+        @Param("from") LocalDateTime from, @Param("to") LocalDateTime to, Pageable pageable);
+
 }

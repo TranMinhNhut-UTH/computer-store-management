@@ -202,7 +202,7 @@ class Engine:
         self.prerequisites()
         for row in self.data['employees']:
             username=self.prefix.lower()+'.'+row['key']
-            self.create('employee-'+row['key'],'admin','employees',{'username':username,'fullName':row['fullName'],'password':self.passwords[row['key']],'roles':[row['role']]},('username',username))
+            self.create('employee-'+row['key'],'admin','employees',{'username':username,'fullName':row['fullName'],'email':self.prefix.lower()+'.'+row['email'],'phone':row['phone'],'password':self.passwords[row['key']],'roles':[row['role']]},('username',username))
             self.sessions[row['key']]=Session(self.base,username,self.passwords[row['key']])
             me=self.api(row['key'],'GET','auth/me');check(me['userId']==self.ids['employee-'+row['key']], 'Created account identity differs')
             staff=self.api('admin','GET','employees/'+self.ids['employee-'+row['key']]);check(staff['roles']==[row['role']], 'Created account role differs')
@@ -345,8 +345,8 @@ class Engine:
 
 def backup_proof(state,prefix):
     try:proof=json.loads((state/'backup-proof.json').read_text(encoding='utf-8'))
-    except (OSError,ValueError):raise Blocked('Run seed-uat.ps1 for mandatory verified post-V20 backup') from None
-    check(proof['target']=='jdbc:mysql://127.0.0.1:3306/computer_store_dev' and proof['prefix']==prefix and proof['history']==20,'Backup proof target/prefix/history mismatch')
+    except (OSError,ValueError):raise Blocked('Run seed-uat.ps1 for mandatory verified post-V21 backup') from None
+    check(proof['target']=='jdbc:mysql://127.0.0.1:3306/computer_store_dev' and proof['prefix']==prefix and proof['history']==21,'Backup proof target/prefix/history mismatch')
     check(proof['datasetSha256']==hashlib.sha256(DATASET.read_bytes()).hexdigest(),'Backup dataset changed')
     dump=Path(proof['dump']).resolve()
     check(not dump.is_relative_to(REPO),'Backup must be outside Git')

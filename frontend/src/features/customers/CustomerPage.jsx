@@ -1,3 +1,5 @@
+import { ReactivateAction } from '../../components/ui/ReactivateAction.jsx'
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { customerClient, customerContactFields } from '../../api/customers.js'
 import { Button } from '../../components/ui/Button.jsx'
@@ -176,7 +178,7 @@ export function CustomerPage({ client = customerClient }) {
   return <div className="category-page" id="customer-page" tabIndex={-1}>
     <PageHeader title="Quản lý khách hàng" description="Tra cứu hồ sơ khách hàng theo mã, họ tên và trạng thái."
       actions={allowed('create') && <Button onClick={() => open('create')}>Thêm khách hàng</Button>} />
-    {notice && <p role="status" className="message message-success">{notice}</p>}
+    {notice && <SuccessNotice>{notice}</SuccessNotice>}
     <Card aria-label="Danh sách khách hàng">
       <RecordFilters label="Tìm kiếm khách hàng" statusId="customer-active" searchLabel="Tìm theo mã hoặc tên"
         maxLength={200} search={search} active={query.active} changed={Boolean(search || query.q || query.active)}
@@ -196,6 +198,7 @@ export function CustomerPage({ client = customerClient }) {
               <td className="category-timestamps"><time dateTime={item.updatedAt}>{formatVietnameseDate(item.updatedAt, { withTime: true })}</time></td>
               <td><div className="category-row-actions">
                 <Button variant="secondary" aria-label={`Xem ${item.code}`} onClick={() => open('detail', item.id)}>Xem</Button>
+                <ReactivateAction onBegin={()=>setNotice('')} record={item} allowed={result?.allowedActions?.includes('CUSTOMER_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã sử dụng lại hồ sơ, giữ nguyên lịch sử.');setReload(v=>v+1)}} />
                 {item.active && allowed('deactivate') && <Button variant="danger" aria-label={`Ngừng sử dụng ${item.code}`} onClick={() => open('deactivate', item.id)}>Ngừng sử dụng</Button>}
                 {allowed('edit') && <Button variant="secondary" aria-label={`Sửa ${item.code}`} onClick={() => open('edit', item.id)}>Sửa</Button>}
               </div></td>

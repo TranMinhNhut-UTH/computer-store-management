@@ -14,9 +14,9 @@ public final class StaffRequests {
 
     public record Create(@NotBlank @Size(max = 100) String username,
             @NotBlank @Size(max = 150) String fullName,
-            @Email @Size(max = 254) String email, @Size(max = 30) String phone,
+            @NotBlank @Email @Size(max = 254) String email, @NotBlank @Size(max = 30) String phone,
             @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) @NotNull @Size(min = 1, max = 72) char[] password,
-            @NotNull @Size(min = 1, max = 4) List<@NotNull String> roles) {
+            @NotNull @Size(min = 1, max = 1) List<@NotNull String> roles) {
         public Create { email = blankToNull(email); }
 
         @JsonAnySetter public void rejectUnknown(String field, Object value) { throw StaffService.invalid(); }
@@ -34,7 +34,7 @@ public final class StaffRequests {
         @JsonAnySetter public void rejectUnknown(String field, Object value) { throw StaffService.invalid(); }
     }
 
-    public record AssignRoles(@NotNull @Size(min = 1, max = 4) List<@NotNull String> roles) {
+    public record AssignRoles(@NotNull @Size(min = 1, max = 1) List<@NotNull String> roles) {
         @JsonAnySetter public void rejectUnknown(String field, Object value) { throw StaffService.invalid(); }
     }
 

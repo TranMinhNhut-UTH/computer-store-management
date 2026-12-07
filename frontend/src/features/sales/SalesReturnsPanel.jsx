@@ -1,3 +1,6 @@
+import { DocumentCode } from '../../components/ui/DocumentCode.jsx'
+import { formatVnd } from '../../format/display.js'
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { RefundPanel } from '../payments/RefundPanel.jsx'
 import { useRef, useState } from 'react'
 import { salesReturnsClient } from '../../api/salesReturns.js'
@@ -142,12 +145,12 @@ export function SalesReturnsPanel({ order, permissions = [], client = salesRetur
           <Button type="submit" loading={loading}>Tạo phiếu nháp</Button></footer>
       </form>}
       {selected && mode === 'detail' && <>
-        <h3>{selected.returnNo} <StatusBadge variant={selected.status === 'CONFIRMED' ? 'success'
+        <h3><DocumentCode value={selected.returnNo}/> <StatusBadge variant={selected.status === 'CONFIRMED' ? 'success'
           : selected.status === 'CANCELLED' ? 'error' : 'warning'}>
           {returnStatus[selected.status] ?? selected.status}
         </StatusBadge></h3>
         <dl><div><dt>Lý do</dt><dd>{selected.reason}</dd></div>
-          <div><dt>Tổng hoàn</dt><dd>{selected.totalRefundAmount} VND</dd></div>
+          <div><dt>Tổng hoàn</dt><dd>{formatVnd(selected.totalRefundAmount)}</dd></div>
           <div><dt>Người lập</dt><dd>{selected.createdBy}</dd></div>
           <div><dt>Ngày tạo</dt><dd><time dateTime={selected.createdAt}>
             {formatVietnameseDate(selected.createdAt, { withTime: true })}

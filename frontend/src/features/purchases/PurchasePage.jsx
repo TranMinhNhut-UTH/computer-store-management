@@ -1,3 +1,4 @@
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { purchaseClient } from '../../api/purchases.js'
 import { supplierClient } from '../../api/suppliers.js'
@@ -159,7 +160,7 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
   return <section className="category-page purchase-page">
     <PageHeader title="Quản lý phiếu nhập" description="Tạo phiếu nháp, quản lý dòng hàng và xác nhận nhập kho."
       actions={actionAllowed('create') && <Button onClick={openCreate}>Tạo phiếu nhập</Button>} />
-    {notice && <p role="status" className="message message-success">{notice}</p>}
+    {notice && <SuccessNotice>{notice}</SuccessNotice>}
     <Card aria-label="Danh sách phiếu nhập">
       <form className="purchase-filters" aria-label="Lọc phiếu nhập" onSubmit={event => {
         event.preventDefault()

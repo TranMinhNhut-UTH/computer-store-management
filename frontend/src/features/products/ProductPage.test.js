@@ -47,6 +47,8 @@ async function render(allowedActions = [], permissions = [], categoryApi = categ
 }
 async function click(el) { assert.ok(el); await act(async () => el.click()) }
 async function change(selector, value) {
+  if(selector==='[name=categoryId]') { await click(container.querySelector('dialog .csm-selector > button'));await click(container.querySelector(`[role=option][data-value="${value}"]`));return }
+
   const el = container.querySelector(selector)
   assert.ok(el)
   await act(async () => {
@@ -201,12 +203,12 @@ test('Product category lookup returns to an available page when the result shrin
   } }
   await render(['PRODUCT_UPDATE'], [], categoryApi)
   await click(byLabel('Sửa sản phẩm CPU'))
-  await click(button('Danh mục sau'))
+  await click(container.querySelector('dialog .csm-selector > button'))
+  await click([...container.querySelectorAll('dialog .csm-selector button')].find(x=>x.textContent==='Trang sau'))
   assert.deepEqual(pages, [0, 1, 0])
-  const picker = container.querySelector('#product-category')
-  assert.equal(picker.value, product.categoryId)
-  assert.ok(picker.querySelector('option[value="8"]'))
-  assert.equal(button('Danh mục sau'), undefined)
+  assert.match(container.querySelector('dialog .csm-selector > button').textContent,/Linh kiện/)
+  assert.ok(container.querySelector('dialog [role=option][data-value="8"]'))
+  assert.equal([...container.querySelectorAll('dialog .csm-selector button')].find(x=>x.textContent==='Trang sau').disabled,true)
 })
 
 test('Product category lookup retries a transient failure without retrying a permission denial', async () => {
@@ -219,12 +221,14 @@ test('Product category lookup retries a transient failure without retrying a per
   } }
   await render(['PRODUCT_UPDATE'], [], categoryApi)
   await click(byLabel('Sửa sản phẩm CPU'))
+  await click(container.querySelector('dialog .csm-selector > button'))
   assert.match(container.querySelector('dialog [role=alert]').textContent, /Không thể kết nối/)
   await click(button('Thử lại'))
   assert.equal(attempts, 2)
-  assert.ok(container.querySelector('#product-category option[value="7"]'))
+  assert.ok(container.querySelector('dialog [role=option][data-value="7"]'))
   status = 403
-  await change('dialog input[maxlength="120"]', 'restricted')
+  await change('dialog input[role=combobox]', 'restricted')
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,375))})
   assert.match(container.querySelector('dialog [role=alert]').textContent, /Truy cập bị từ chối/)
   assert.equal(button('Thử lại'), undefined)
   assert.equal(attempts, 3)

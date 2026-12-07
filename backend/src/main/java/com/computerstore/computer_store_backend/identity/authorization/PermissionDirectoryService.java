@@ -10,13 +10,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class PermissionDirectoryService {
     private final PermissionPolicy policy;private final JdbcTemplate db;
     public PermissionDirectoryService(PermissionPolicy policy,JdbcTemplate db){this.policy=policy;this.db=db;}
-    public record RoleView(String id,String code,String name,List<String> permissions){}
+    public record RoleView(String id,String code,String name,List<String> permissions,long memberCount){}
     public record PermissionView(String code,String module,String policyStatus,boolean registered,List<String> grantedRoles){}
     public record Catalog(List<PermissionView> items,List<String> uncataloguedCodes){}
     public List<RoleView> roles() {
         policy.requirePermissionForRole(PermissionCode.ROLE_READ,EmployeeRole.ADMIN);
         Map<String,List<String>> grants=grants();
-        return db.query("SELECT id,code,name FROM app_role ORDER BY code",(r,n)->new RoleView(r.getString(1),r.getString(2),r.getString(3),grants.getOrDefault(r.getString(2),List.of())));
+        return db.query("SELECT id,code,name FROM app_role ORDER BY code",(r,n)->new RoleView(r.getString(1),r.getString(2),r.getString(3),grants.getOrDefault(r.getString(2),List.of()),db.queryForObject("SELECT COUNT(*) FROM user_role WHERE role_id=?",Long.class,r.getLong(1))));
     }
     public Catalog permissions() {
         policy.requirePermissionForRole(PermissionCode.PERMISSION_READ,EmployeeRole.ADMIN);

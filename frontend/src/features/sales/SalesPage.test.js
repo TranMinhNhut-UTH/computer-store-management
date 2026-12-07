@@ -6,7 +6,7 @@ import { act, createElement } from 'react'
 
 let dom, server, createRoot, root, container, SalesPage, calls, client
 const customer = { id: '4', code: 'CUS-4', fullName: 'Customer Four' }
-const product = { id: '9', sku: 'SKU-9', name: 'Product Nine' }
+const product = { id: '9', sku: 'SKU-9', name: 'Product Nine', sellingPrice:'125' }
 const completed = {
   ...draftPlaceholder(),
   status: 'COMPLETED',
@@ -102,7 +102,7 @@ test('Sales Staff cancels a draft with a required reason', async () => {
   await render(['SALE_READ', 'SALE_CANCEL'])
   await click(button('Chi tiết'))
   await click(button('Hủy đơn bán'))
-  await change(container.querySelector('dialog textarea'), 'customer changed mind')
+  await change(container.querySelector('.sales-workspace textarea'), 'customer changed mind')
   await submit()
   assert.deepEqual(calls.find(([kind]) => kind === 'cancel'), ['cancel', draft.id, 'customer changed mind'])
   assert.match(container.querySelector('[role="status"]').textContent, /Đã hủy đơn bán/)
@@ -111,7 +111,7 @@ test('Sales Staff cancels a draft with a required reason', async () => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove() })
 after(async () => { await server.close(); dom.window.close() })
 
-const button = label => [...container.querySelectorAll('button')].find(item => item.textContent.includes(label))
+const button = label => [...container.querySelectorAll('button')].find(item => !item.closest('[hidden]') && item.textContent.includes(label))
 async function click(element) {
   assert.ok(element)
   await act(async () => { element.click(); await new Promise(resolve => setTimeout(resolve, 0)) })
@@ -124,7 +124,7 @@ async function change(element, value) {
   })
 }
 async function submit() {
-  await act(async () => container.querySelector('dialog form').dispatchEvent(
+  await act(async () => container.querySelector('.sales-workspace form').dispatchEvent(
     new window.Event('submit', { bubbles: true, cancelable: true })))
 }
 async function render(permissions, returnsApi, paymentsApi) {
@@ -170,7 +170,7 @@ test('Manager collects on a Sales-owned order, retries the same intent, and refr
   await change(container.querySelector('input[inputmode=numeric]'), '150')
   await submit()
   assert.equal(paid, 250n)
-  assert.equal(container.querySelector('dialog form'), null)
+  assert.equal(container.querySelector('.sales-workspace form'), null)
 })
 
 test('general payment capabilities do not expose a form after server document-scope denial', async () => {
@@ -182,7 +182,7 @@ test('general payment capabilities do not expose a form after server document-sc
   })
   await click(button('Chi tiết'))
   assert.match(container.textContent, /không có quyền xem thanh toán/)
-  assert.equal(container.querySelector('dialog form'), null)
+  assert.equal(container.querySelector('.sales-workspace form'), null)
 })
 
 test('Sales Staff creates a walk-in draft, adds a product, and confirms stock-out', async () => {
@@ -193,8 +193,9 @@ test('Sales Staff creates a walk-in draft, adds a product, and confirms stock-ou
     'create', { customerId: null, notes: null },
   ])
   await click(button('Thêm dòng hàng'))
-  await change(container.querySelector('dialog select'), product.id)
-  await change(container.querySelector('dialog input[name="quantity"]'), '2')
+  await click([...container.querySelectorAll('.csm-selector > button')].find(x=>x.textContent.includes('sản phẩm')))
+  await click(container.querySelector('[role=option][aria-selected=false]:last-child'))
+  await change(container.querySelector('.sales-workspace input[name="quantity"]'), '2')
   await submit()
   assert.deepEqual(calls.find(([kind]) => kind === 'addItem'), [
     'addItem', draft.id, { productId: product.id, quantity: '2' },
@@ -237,15 +238,15 @@ test('Sales Staff creates a Return draft and adds a source line without confirma
   await click(button('Chi tiết'))
   await click(button('Phiếu trả hàng'))
   await click(button('Tạo phiếu trả hàng'))
-  await change(container.querySelector('dialog textarea'), 'Unopened item')
+  await change(container.querySelector('.sales-workspace textarea'), 'Unopened item')
   await submit()
   await click(button('Sửa lý do trả hàng'))
-  await change(container.querySelector('dialog textarea'), 'Still unopened')
+  await change(container.querySelector('.sales-workspace textarea'), 'Still unopened')
   await submit()
   await click(button('Thêm dòng trả hàng'))
-  const selects = container.querySelectorAll('dialog select')
+  const selects = container.querySelectorAll('.sales-workspace select')
   await change(selects[selects.length - 1], '12')
-  const inputs = container.querySelectorAll('dialog input')
+  const inputs = container.querySelectorAll('.sales-workspace input')
   await change(inputs[inputs.length - 2], '1')
   await change(inputs[inputs.length - 1], '1')
   await submit()

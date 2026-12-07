@@ -15,4 +15,7 @@ public interface SalesReturnRepository extends JpaRepository<SalesReturn, Long> 
 
     List<SalesReturn> findAllByOrder_IdAndStatusOrderById(long orderId,
             com.computerstore.computer_store_backend.sales.entity.SalesReturnStatus status);
+    @Query(value="select r from SalesReturn r join fetch r.order o join fetch r.createdBy where (:actor is null or (o.createdBy.id=:actor and r.createdBy.id=:actor)) and (:status is null or r.status=:status)",
+      countQuery="select count(r) from SalesReturn r where (:actor is null or (r.order.createdBy.id=:actor and r.createdBy.id=:actor)) and (:status is null or r.status=:status)")
+    org.springframework.data.domain.Page<SalesReturn> inbox(@Param("actor") Long actor,@Param("status") com.computerstore.computer_store_backend.sales.entity.SalesReturnStatus status,org.springframework.data.domain.Pageable pageable);
 }

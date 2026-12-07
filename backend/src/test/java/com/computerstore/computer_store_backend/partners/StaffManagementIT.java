@@ -224,12 +224,13 @@ class StaffManagementIT {
         expect(200, staff.read(me));
         expect(403, staff.read(STAFF));
         expect(400, admin.write("PUT", STAFF + "/" + id, Map.of("fullName", "Fixture", "active", false)));
-        var updated = expect(200, admin.write("PUT", STAFF + "/" + id, Map.of("fullName", "Updated fixture")));
+        var updated = expect(200, admin.write("PUT", STAFF + "/" + id, Map.of("fullName", "Updated fixture", "email", "fixture@example.test", "phone", "0900000000")));
         assertEquals("Updated fixture", updated.get("fullName").asString());
         assertTrue(updated.get("active").asBoolean());
         expect(200, staff.read(me));
         var employeePath = STAFF + "/" + id;
-        var changeRoles = Map.of("roles", List.of("ADMIN", "SALES_STAFF"));
+        expect(400,admin.write("PUT", employeePath + "/roles",Map.of("roles",List.of("ADMIN","SALES_STAFF"))));
+        var changeRoles = Map.of("roles", List.of("ADMIN"));
         db.execute("""
                 CREATE TRIGGER fixture_fail_revision BEFORE UPDATE ON app_user FOR EACH ROW
                 BEGIN
@@ -263,7 +264,8 @@ class StaffManagementIT {
         expect(200, fresh.read(me));
         expect(403, fresh.read(STAFF));
         var assigned = expect(200, admin.write("PUT", employeePath + "/roles", changeRoles));
-        assertEquals(2, assigned.get("roles").size());
+        assertEquals(1, assigned.get("roles").size());
+        assertEquals("ADMIN",assigned.get("roles").get(0).asString());
         expect(401, fresh.read(me));
         expect(401, fresh.read(STAFF));
         expect(401, staff.read(STAFF));
@@ -315,7 +317,7 @@ class StaffManagementIT {
 
     private static java.util.Map<String, Object> create(String username, String email, List<String> roles) {
         var values = new java.util.HashMap<String, Object>();
-        values.put("username", username); values.put("email", email); values.put("fullName", "Staff fixture");
+        values.put("username", username); values.put("email", email==null?username.strip().toLowerCase()+"@example.test":email); values.put("phone","0900000000"); values.put("fullName", "Staff fixture");
         values.put("password", PASSWORD); values.put("roles", roles);
         return values;
     }

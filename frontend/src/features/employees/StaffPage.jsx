@@ -1,3 +1,4 @@
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { staffClient, staffRoles } from '../../api/staff.js'
 import { Button } from '../../components/ui/Button.jsx'
@@ -23,7 +24,7 @@ const required = {
   view: [], create: ['EMPLOYEE_CREATE', 'EMPLOYEE_ROLE_ASSIGN'], edit: ['EMPLOYEE_UPDATE'],
   roles: ['EMPLOYEE_ROLE_ASSIGN'], lock: ['EMPLOYEE_LOCK'], unlock: ['EMPLOYEE_UNLOCK'],
 }
-const blank = { username: '', fullName: '', email: '', phone: '', password: '', roles: [] }
+const blank = { username: '', fullName: '', email: '', phone: '', password: '', confirmPassword: '', roles: [] }
 const roleLabels = { ADMIN: 'Quản trị viên', MANAGER: 'Quản lý', SALES_STAFF: 'Nhân viên bán hàng', WAREHOUSE_STAFF: 'Nhân viên kho' }
 
 function message(error) {
@@ -46,6 +47,9 @@ function validate(action, values) {
       errors.password = 'Nhập mật khẩu từ 1 đến 72 byte UTF-8.'
     }
   }
+  if (action === 'create' && values.password !== values.confirmPassword) errors.confirmPassword = 'Mật khẩu xác nhận không khớp.'
+  if (action === 'create' && !values.email.trim()) errors.email = 'Email là bắt buộc.'
+  if (action === 'create' && !values.phone.trim()) errors.phone = 'Điện thoại là bắt buộc.'
   if (action === 'create' || action === 'edit') {
     if (!values.fullName.trim() || values.fullName.length > 150) errors.fullName = 'Nhập họ tên từ 1 đến 150 ký tự.'
     if (values.email && (values.email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(values.email.trim()))) {
@@ -53,11 +57,12 @@ function validate(action, values) {
     }
     if (values.phone.length > 30) errors.phone = 'Tối đa 30 ký tự.'
   }
-  if ((action === 'create' || action === 'roles') && !values.roles.length) errors.roles = 'Chọn ít nhất một vai trò.'
+  if ((action === 'create' || action === 'roles') && values.roles.length !== 1) errors.roles = 'Chọn đúng một vai trò.'
   return errors
 }
 
 export function StaffPage({ client = staffClient, currentUserId }) {
+  const [showPassword, setShowPassword] = useState(false)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState({ q: '', active: '', page: 0 })
   const [refresh, setRefresh] = useState(0)
@@ -149,7 +154,7 @@ export function StaffPage({ client = staffClient, currentUserId }) {
     const input = values
     try {
       if (action === 'create') {
-        setValues({ ...values, password: '' })
+        setValues({ ...values, password: '', confirmPassword: '' })
         await client.create(input)
       } else if (action === 'edit') await client.update(item.id, input)
       else if (action === 'roles') await client.assignRoles(item.id, input.roles)
@@ -181,7 +186,7 @@ export function StaffPage({ client = staffClient, currentUserId }) {
   return <section className="category-page staff-page">
     <PageHeader title="Quản lý nhân viên" description="Tra cứu, cập nhật thông tin và quản lý quyền truy cập tài khoản."
       actions={allowed('create') && <Button onClick={() => open('create')}>Tạo tài khoản</Button>} />
-    {notice && <p className="message message-success" role="status">{notice}</p>}
+    {notice && <SuccessNotice>{notice}</SuccessNotice>}
     <Card aria-label="Danh sách tài khoản">
       <RecordFilters label="Tìm kiếm nhân viên" statusId="staff-active" searchLabel="Tìm theo tên đăng nhập hoặc họ tên"
         maxLength={150} search={search} active={query.active} activeLabel="Đang hoạt động" inactiveLabel="Đã khóa"
@@ -233,17 +238,19 @@ export function StaffPage({ client = staffClient, currentUserId }) {
             {action === 'create' && field('username', 'Tên đăng nhập', { required: true, maxLength: 100, autoComplete: 'off', 'data-initial-focus': true })}
             {profileForm && <>
               {field('fullName', 'Họ tên', { required: true, maxLength: 150, 'data-initial-focus': action === 'edit' || undefined })}
-              {field('email', 'Email', { type: 'email', maxLength: 254 })}
-              {field('phone', 'Điện thoại', { type: 'tel', maxLength: 30 })}
+              {field('email', 'Email', { type: 'email', maxLength: 254, required: action === 'create' || Boolean(item?.email) })}
+              {field('phone', 'Điện thoại', { type: 'tel', maxLength: 30, required: action === 'create' || Boolean(item?.phone) })}
             </>}
-            {action === 'create' && field('password', 'Mật khẩu ban đầu', { required: true, type: 'password', autoComplete: 'new-password' })}
+            {action === 'create' && <>{field('password', 'Mật khẩu ban đầu', { required: true, type: showPassword ? 'text' : 'password', autoComplete: 'new-password' })}
+              {field('confirmPassword', 'Xác nhận mật khẩu', { required: true, type: showPassword ? 'text' : 'password', autoComplete: 'new-password' })}
+              <Button variant="secondary" onClick={() => setShowPassword(v => !v)}>{showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}</Button></>}
             {roleForm && <fieldset className="staff-roles" aria-describedby={fields.roles ? 'staff-roles-error' : undefined}>
               <legend>Vai trò</legend>
               {staffRoles.map((role, index) => <label key={role}>
-                <input type="checkbox" name="roles" value={role} checked={values.roles.includes(role)}
-                  disabled={selfAdmin && role === 'ADMIN'} data-initial-focus={action === 'roles' && index === (selfAdmin ? 1 : 0) || undefined}
+                <input type="radio" name="roles" value={role} checked={values.roles.includes(role)}
+                  disabled={selfAdmin && role !== 'ADMIN'} data-initial-focus={action === 'roles' && index === (selfAdmin ? 1 : 0) || undefined}
                   onChange={event => {
-                    setValues({ ...values, roles: event.target.checked ? [...values.roles, role] : values.roles.filter(code => code !== role) })
+                    setValues({ ...values, roles: [role] })
                     setFields(previous => ({ ...previous, roles: undefined }))
                   }} />
                 {roleLabels[role]}
