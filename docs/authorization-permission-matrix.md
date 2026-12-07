@@ -1,5 +1,7 @@
 # Permission Matrix V1 — Authorization Part 3B-1
 
+**APPROVED 07/12/2026 — foundational runtime reconciliation:** [V19 / exact grants / operator runbook](runtime-permission-reconciliation.md). `INVENTORY_READ`: cả 4 roles; `INVENTORY_LEDGER_READ` và `PURCHASE_READ`: MANAGER + WAREHOUSE_STAFF; `PURCHASE_CREATE/UPDATE/CONFIRM/CANCEL`: WAREHOUSE_STAFF; `SALE_CREATE/UPDATE/CONFIRM`: SALES_STAFF; `RETURN_READ`: MANAGER + SALES_STAFF. Warehouse RETURN_READ vẫn DENY. **A = APPROVED**, không khẳng định đã rollout development. Không đổi policy module khác, ownership/scope Sales/Return hoặc Reports aggregate gate; ADMIN không wildcard.
+
 **APPROVED 05/12/2026 — Sales/Payment/Return/Refund:** [Decision và TV2 handoff](sales-return-authorization.md) thay thế D05/D06/D09/D10/D12 cũ trong đúng phạm vi đã nêu. **A = APPROVED** cho 9 mã ghi nghiệp vụ ở §4.6; không khẳng định grants đã được rollout trên môi trường đích. **SALE_READ scope được duyệt 06/12/2026:** SALES_STAFF đọc đơn mình lập; MANAGER đọc/tìm mọi đơn để giám sát và xử lý ngoại lệ; ADMIN/WAREHOUSE_STAFF không có quyền này. Không đổi quyền đọc module khác. V14/V15 lịch sử không đổi; V16–V18 là rollout mới, startup vẫn disabled. Các giả định cũ bên dưới chỉ là lịch sử khi mâu thuẫn policy hiện hành. `ADJUSTMENT_REJECT/CANCEL` giữ quyết định release riêng đã có.
 
 **Quyết định riêng Category V1 — theo yêu cầu Category Integration tại ce5019d:** chọn MANAGER → CATEGORY_READ/CREATE/UPDATE/DEACTIVATE; SALES_STAFF và WAREHOUSE_STAFF → CATEGORY_READ; không thêm quyền Category cho ADMIN. Đây là policy được chọn cho đúng slice Category, thay trạng thái đề xuất của bốn dòng Category trong snapshot bên dưới; không approve các phần khác của matrix, không đổi 60 codes/9 PROVISIONAL_DENY, không phải phê duyệt thực thi DB. Source chuẩn bị exact manifest: CategoryPermissionRollout; chưa có runtime grants.
@@ -103,11 +105,11 @@ Không đề xuất CRUD role/permission, EMPLOYEE_DELETE, password-reset endpoi
 
 | Permission | Hành động | ADMIN | MANAGER | SALES_STAFF | WAREHOUSE_STAFF | Căn cứ / điều kiện |
 |---|---|---|---|---|---|---|
-| PURCHASE_READ | READ phiếu nhập/chi tiết | — | P | — | P | FR-PUR-10, requirements mục 5; D12. |
-| PURCHASE_CREATE | CREATE DRAFT | — | — | — | P | FR-PUR-01–02; G3. |
-| PURCHASE_UPDATE | UPDATE dòng/thông tin DRAFT | — | — | — | P | FR-PUR-03; G3; xóa dòng thuộc UPDATE, không xóa chứng từ đã confirm. |
-| PURCHASE_CONFIRM | CONFIRM và Stock In | — | — | — | P | FR-PUR-04–09, DB-design 4.1; G3, D03. |
-| PURCHASE_CANCEL | CANCEL DRAFT | — | — | — | P | DB-design 4.1, migration CHECK; G3; không hủy CONFIRMED. |
+| PURCHASE_READ | READ phiếu nhập/chi tiết | — | A | — | A | FR-PUR-10, requirements mục 5; D12. |
+| PURCHASE_CREATE | CREATE DRAFT | — | — | — | A | FR-PUR-01–02; G3. |
+| PURCHASE_UPDATE | UPDATE dòng/thông tin DRAFT | — | — | — | A | FR-PUR-03; G3; xóa dòng thuộc UPDATE, không xóa chứng từ đã confirm. |
+| PURCHASE_CONFIRM | CONFIRM và Stock In | — | — | — | A | FR-PUR-04–09, DB-design 4.1; G3, D03. |
+| PURCHASE_CANCEL | CANCEL DRAFT | — | — | — | A | DB-design 4.1, migration CHECK; G3; không hủy CONFIRMED. |
 
 Manager chỉ READ; không thêm bước Manager duyệt phiếu nhập. Sai sau confirm phải qua adjustment theo baseline, không cấp PURCHASE_UPDATE/CANCEL để viết lại lịch sử.
 
@@ -115,8 +117,8 @@ Manager chỉ READ; không thêm bước Manager duyệt phiếu nhập. Sai sau
 
 | Permission | Hành động | ADMIN | MANAGER | SALES_STAFF | WAREHOUSE_STAFF | Căn cứ / điều kiện |
 |---|---|---|---|---|---|---|
-| INVENTORY_READ | READ tồn/khả dụng/cảnh báo thấp | P | P | P | P | FR-INV-01/11, requirements mục 5; D08/D12, không bao gồm giá vốn/report tổng hợp. |
-| INVENTORY_LEDGER_READ | READ lịch sử movement/nguồn | — | P | — | P | FR-INV-02/03/12; scope role chi tiết PROPOSED, D12; không ghi/sửa/xóa ledger. |
+| INVENTORY_READ | READ tồn/khả dụng/cảnh báo thấp | A | A | A | A | FR-INV-01/11, requirements mục 5; D08/D12, không bao gồm giá vốn/report tổng hợp. |
+| INVENTORY_LEDGER_READ | READ lịch sử movement/nguồn | — | A | — | A | FR-INV-02/03/12; scope role APPROVED 07/12/2026, D12; không ghi/sửa/xóa ledger. |
 | STOCKTAKE_READ | READ phiếu và kết quả kiểm kê | — | P | — | P | FR-INV-05, requirements mục 5; Manager R. |
 | STOCKTAKE_START | Bắt đầu/chụp snapshot SKU | — | — | — | P | DB-design 4.5; G7; một kho, không tạo workflow approval mới. |
 | STOCKTAKE_COUNT | Nhập/cập nhật số đếm | — | — | — | P | FR-INV-05; G7; không sửa system_quantity/quantity_on_hand từ client. |
@@ -133,15 +135,15 @@ Không có INVENTORY_CREATE/UPDATE/DELETE hoặc INVENTORY_ADJUST kiểu set s�
 | Permission | Hành động | ADMIN | MANAGER | SALES_STAFF | WAREHOUSE_STAFF | Căn cứ / điều kiện |
 |---|---|---|---|---|---|---|
 | SALE_READ | READ/tìm lịch sử đơn | — | A | A | — | Sales Staff own-order; Manager cross-order để giám sát/ngoại lệ, duyệt 06/12/2026. |
-| SALE_CREATE | CREATE DRAFT | — | — | P | — | FR-ORD-01/03; G4. |
-| SALE_UPDATE | UPDATE dòng/thông tin DRAFT | — | — | P | — | FR-ORD-02/03; không tự đặt đơn giá/total/status từ client. |
-| SALE_CONFIRM | CONFIRM và Stock Out | — | — | P | — | FR-ORD-04–09/13; G4. |
+| SALE_CREATE | CREATE DRAFT | — | — | A | — | FR-ORD-01/03; G4. |
+| SALE_UPDATE | UPDATE dòng/thông tin DRAFT | — | — | A | — | FR-ORD-02/03; không tự đặt đơn giá/total/status từ client. |
+| SALE_CONFIRM | CONFIRM và Stock Out | — | — | A | — | FR-ORD-04–09/13; G4. |
 | SALE_COMPLETE | Ghi bàn giao/COMPLETED | — | A | A | — | CONFIRMED + bàn giao thực tế, không bắt buộc paid; scope theo policy 05/12. |
 | SALE_CANCEL | CANCEL theo trạng thái | — | A | A | — | DRAFT/CONFIRMED trước bàn giao; refund dương cần REFUND_CREATE; scope theo policy 05/12. |
 | PAYMENT_READ | READ thanh toán và số còn thu | — | A | A | — | Sales own-order; Manager cross-order; giữ projection hiện có. |
 | PAYMENT_CREATE | Ghi khoản thu RECORDED | — | A | A | — | Sales own-order; Manager cross-order; CONFIRMED/COMPLETED và còn phải thu. |
 | PAYMENT_VOID | VOID ghi nhầm, chưa thu tiền | — | — | H | — | DB-design 4.3; role chi tiết PROPOSED, G5, D06. |
-| RETURN_READ | READ hồ sơ trả hàng | — | P | P | P | FR-RET-01–05, requirements mục 5; Warehouse R, D12. |
+| RETURN_READ | READ hồ sơ trả hàng | — | A | A | — | FR-RET-01–05; approval 07/12/2026 supersedes Warehouse R cũ: Warehouse RETURN_READ DENY. |
 | RETURN_CREATE | CREATE DRAFT và dòng trả | — | A | A | — | COMPLETED + fully-paid + P07; scope theo policy 05/12. |
 | RETURN_UPDATE | UPDATE DRAFT | — | A | A | — | Sales sở hữu cả order và return; Manager cross-document. |
 | RETURN_CONFIRM | CONFIRM, restock và refund | — | A | — | — | Manager được confirm phiếu mình lập; actor/time audit bắt buộc. |

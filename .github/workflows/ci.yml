@@ -36,7 +36,7 @@ jobs:
           python -m unittest discover -s scripts/seed -p 'test_*.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'Seed unit tests failed' }
           ./scripts/seed/seed-uat.ps1
-          Get-ChildItem scripts/dev,scripts/seed -Filter *.ps1 | ForEach-Object {
+          Get-ChildItem scripts/dev,scripts/seed,scripts/operations -Filter *.ps1 | ForEach-Object {
             $tokens=$null; $errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count) { throw "PowerShell parse failure: $($_.Name)" }

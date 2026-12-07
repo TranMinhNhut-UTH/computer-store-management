@@ -1,6 +1,6 @@
 # Dữ liệu mẫu CSM development/UAT
 
-Chỉ dùng cho database local **127.0.0.1:3306/computer_store_dev** đã rollout V1–V18. Không dùng production hoặc persistent demo. Không chạy migrations, grants, reset, DELETE/TRUNCATE hay restore. Dataset dùng tên tiếng Việt, giá VND minh họa (không phải báo giá), contacts giả lập `000…` / `@csm-uat.invalid`.
+Chỉ dùng cho database local **127.0.0.1:3306/computer_store_dev** đã rollout V1–V19. Không dùng production hoặc persistent demo. Không chạy migrations, grants, reset, DELETE/TRUNCATE hay restore. Dataset dùng tên tiếng Việt, giá VND minh họa (không phải báo giá), contacts giả lập `000…` / `@csm-uat.invalid`.
 
 ## Chạy từ repository root — Windows
 
@@ -23,8 +23,8 @@ Nhập MySQL username/password một lần trong lượt seed (chỉ phục vụ
 
 ## Safety và resume
 
-1. Kiểm tra launcher/PID/port/JAR/target, exact history V1–V18/checksums/schema và required grants. Thiếu permission thì **BLOCK**, không tự cấp quyền; V18 tồn tại không chứng minh mọi foundational grant đã có. Danh sách yêu cầu trong `required-grants.tsv` chỉ kiểm tra, không phải migration/grant approval.
-2. Trước mutation đầu tiên, chụp fingerprint tất cả rows cũ và tạo **backup mới post-V18** trong `%USERPROFILE%\CSM-Backups`. Kiểm tra nonempty, exact database marker, completion marker, SHA-256; recheck dữ liệu cũ không đổi khi backup. Không in hash password. Backup chứa dữ liệu nhạy cảm: bảo vệ ACL, không chia sẻ/đưa lên Git. Đây là **structural/SHA verification, chưa chứng minh restore được**; không tự restore.
+1. Kiểm tra launcher/PID/port/JAR/target, exact history V1–V19/checksums/schema và toàn bộ approved grants. Thiếu permission thì **BLOCK**, không tự cấp quyền; V19 phải SUCCESS (checksum `-1747038565`); full matrix cần 53 canonical codes / 76 exact pairs. V18 chưa cấp foundational grants đầy đủ. Danh sách yêu cầu trong `required-grants.tsv` chỉ kiểm tra, không phải migration/grant approval.
+2. Trước mutation đầu tiên, chụp fingerprint tất cả rows cũ và tạo **backup mới post-V19** trong `%USERPROFILE%\CSM-Backups`. Kiểm tra nonempty, exact database marker, completion marker, SHA-256; recheck dữ liệu cũ không đổi khi backup. Không in hash password. Backup chứa dữ liệu nhạy cảm: bảo vệ ACL, không chia sẻ/đưa lên Git. Đây là **structural/SHA verification, chưa chứng minh restore được**; không tự restore.
 3. Tạo mọi entity/chứng từ/movement/payment/refund bằng authenticated API, session riêng từng actor, CSRF mới cho mutations. Không INSERT trực tiếp. Prefix collision không có manifest bị chặn, không nhận nhầm dữ liệu cũ.
 4. Manifest/private state nằm tại `%LOCALAPPDATA%\CSM-UAT\<Prefix>`; không có password/cookie/CSRF, nhưng vẫn là dữ liệu vận hành riêng. Intent ghi trước request, ID/status ghi sau success. Không xóa/sửa manifest hoặc `backup.in-progress` để vượt guard.
 5. Resume giữ nguyên backup ban đầu, xác minh SHA/dataset/original rows; bỏ qua operations đã thành công. Pending transition/unique code được đọc lại; tạo chứng từ có outcome không rõ sẽ **BLOCK** để operator đối chiếu read-only. Không retry mù. Chỉ payment retry dùng đúng actor, payload và Idempotency-Key đã lưu. Đổi password/payload/dataset không phải recovery.

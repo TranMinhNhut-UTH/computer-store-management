@@ -16,7 +16,7 @@ try {
     foreach ($key in @('DB_URL','DB_USERNAME','DB_PASSWORD','CSM_MYSQL_HOME')) { $previous[$key]=[Environment]::GetEnvironmentVariable($key,'Process') }
     $environmentChanged=$true
     $env:DB_URL='jdbc:mysql://127.0.0.1:3306/computer_store_dev'
-    $dbUser=Read-Host 'MySQL username for read-only checks and post-V18 backup'
+    $dbUser=Read-Host 'MySQL username for read-only checks and post-V19 backup'
     $env:DB_USERNAME=$dbUser
     $secret=Read-Host 'MySQL password' -AsSecureString
     if ([string]::IsNullOrWhiteSpace($env:DB_USERNAME) -or !$secret -or $secret.Length -eq 0) { throw 'Credentials required.' }

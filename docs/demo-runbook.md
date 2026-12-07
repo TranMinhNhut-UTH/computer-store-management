@@ -75,7 +75,7 @@ Browser: đăng nhập từng role, mở Sales detail để thấy PaymentPanel,
 
 ## 5. History và môi trường đích
 
-Demo Flyway chạy đúng **V1, V12–V18** bằng SQL thật; tám history rows, không có V2–V11. V16–V18 checksums: `886683154`, `781752451`, `878907841`. Demo cũ V1/V12–V15 được upgrade bằng SQL V16–V18 rồi kiểm tra grants, không ghi history thủ công. Reference grants seed riêng, không giả V2–V11 đã chạy.
+Demo Flyway chạy **V1, V12–V18 SQL thật và V19 Java migration thật**; chín history rows, không có V2–V11. V19 checksum `-1747038565`, 17 foundational pairs; full catalog 53 codes / 76 grants. V16–V18 checksums: `886683154`, `781752451`, `878907841`. Demo cũ V1/V12–V15 được upgrade bằng SQL V16–V18 rồi kiểm tra grants, không ghi history thủ công. Reference grants Catalog/Staff seed riêng; 17 foundational pairs đi qua V19, không giả V2–V11 đã chạy. Demo cũ V18 nhận V19 khi resume; không dùng production runner hoặc giả history.
 
 Không dùng production runner trên demo: V2–V11 có target/history guard riêng. Target vẫn cần [checklist V1–V18](target-migration-checklist.md), backup/restore, rollout approval và actual grants. Không sửa migration lịch sử, giả URL, baseline/repair để vượt guard. V16/V17 đã applied nhưng V18 pending cần quy trình chặng còn thiếu riêng, không chạy lại runner yêu cầu cả ba PENDING.
 

@@ -1,3 +1,4 @@
+import com.computerstore.computer_store_backend.operations.runtime.v1.V19__reconcile_foundational_permissions;
 import com.mysql.cj.jdbc.MysqlDataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -29,14 +30,14 @@ class DemoDatabase {
 
     // Explicit approved reference grants, not history entries for the guarded V2-V11 migrations.
     private static final List<String> REFERENCE_GRANTS = List.of(
-            "ADMIN:EMPLOYEE_READ EMPLOYEE_CREATE EMPLOYEE_UPDATE EMPLOYEE_LOCK EMPLOYEE_UNLOCK EMPLOYEE_ROLE_ASSIGN INVENTORY_READ",
-            "MANAGER:CATEGORY_READ CATEGORY_CREATE CATEGORY_UPDATE CATEGORY_DEACTIVATE PRODUCT_READ PRODUCT_CREATE PRODUCT_UPDATE PRODUCT_PRICE_UPDATE PRODUCT_DEACTIVATE SUPPLIER_READ SUPPLIER_CREATE SUPPLIER_UPDATE SUPPLIER_DEACTIVATE CUSTOMER_READ INVENTORY_READ INVENTORY_LEDGER_READ PURCHASE_READ",
-            "SALES_STAFF:CATEGORY_READ PRODUCT_READ CUSTOMER_READ CUSTOMER_CREATE CUSTOMER_UPDATE INVENTORY_READ SALE_CREATE SALE_UPDATE SALE_CONFIRM RETURN_READ",
-            "WAREHOUSE_STAFF:CATEGORY_READ PRODUCT_READ SUPPLIER_READ INVENTORY_READ INVENTORY_LEDGER_READ PURCHASE_READ PURCHASE_CREATE PURCHASE_UPDATE PURCHASE_CONFIRM PURCHASE_CANCEL",
-            "MANAGER:RETURN_READ");
+            "ADMIN:EMPLOYEE_READ EMPLOYEE_CREATE EMPLOYEE_UPDATE EMPLOYEE_LOCK EMPLOYEE_UNLOCK EMPLOYEE_ROLE_ASSIGN",
+            "MANAGER:CATEGORY_READ CATEGORY_CREATE CATEGORY_UPDATE CATEGORY_DEACTIVATE PRODUCT_READ PRODUCT_CREATE PRODUCT_UPDATE PRODUCT_PRICE_UPDATE PRODUCT_DEACTIVATE SUPPLIER_READ SUPPLIER_CREATE SUPPLIER_UPDATE SUPPLIER_DEACTIVATE CUSTOMER_READ",
+            "SALES_STAFF:CATEGORY_READ PRODUCT_READ CUSTOMER_READ CUSTOMER_CREATE CUSTOMER_UPDATE",
+            "WAREHOUSE_STAFF:CATEGORY_READ PRODUCT_READ SUPPLIER_READ");
 
     static Set<String> expectedGrants() {
         var expected = new java.util.HashSet<>(RELEASE_GRANTS);
+        expected.addAll(V19__reconcile_foundational_permissions.PAIRS);
         for (String row : REFERENCE_GRANTS) {
             String[] parts = row.split(":");
             for (String code : parts[1].split(" ")) expected.add(parts[0] + ":" + code);
@@ -84,13 +85,13 @@ class DemoDatabase {
         }
         var flyway = Flyway.configure().dataSource(db).schemas(SCHEMA).defaultSchema(SCHEMA)
                 .locations(LOCATIONS).createSchemas(false).cleanDisabled(true)
-                .baselineOnMigrate(false).outOfOrder(false).target("18").load();
+                .baselineOnMigrate(false).outOfOrder(false).javaMigrations(new V19__reconcile_foundational_permissions()).target("19").load();
         check(java.util.Arrays.stream(flyway.info().all()).map(row -> row.getVersion().getVersion()).toList()
-                .equals(List.of("1", "12", "13", "14", "15", "16", "17", "18")));
+                .equals(List.of("1", "12", "13", "14", "15", "16", "17", "18", "19")));
         // An older demo may be upgraded with the actual V16-V18 SQL, never with production runners.
         var migrated = flyway.migrate();
-        check(migrated.success && (initialize ? migrated.migrationsExecuted == 8
-                : migrated.migrationsExecuted == 0 || migrated.migrationsExecuted == 3));
+        check(migrated.success && (initialize ? migrated.migrationsExecuted == 9
+                : migrated.migrationsExecuted == 0 || migrated.migrationsExecuted == 1 || migrated.migrationsExecuted == 4));
         if (initialize) {
             check(demoPassword != null && demoPassword.length() >= 12
                     && demoPassword.getBytes(StandardCharsets.UTF_8).length <= 72);
@@ -100,7 +101,7 @@ class DemoDatabase {
             }
         }
         flyway.validate();
-        check(List.of("1", "12", "13", "14", "15", "16", "17", "18").equals(java.util.Arrays.stream(flyway.info().applied())
+        check(List.of("1", "12", "13", "14", "15", "16", "17", "18", "19").equals(java.util.Arrays.stream(flyway.info().applied())
                 .map(row -> row.getVersion().getVersion()).toList()));
         try (var c = db.getConnection()) {
             verify(c, args[0], data);
@@ -124,7 +125,7 @@ class DemoDatabase {
                 sql.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON csm_demo.* TO 'csm_demo_app'@'localhost'");
             }
         }
-        System.out.println("Demo migrations 1, 12-18 validated; exact reference and workflow grants verified.");
+        System.out.println("Demo migrations 1, 12-19 validated; exact reference and workflow grants verified.");
     }
 
     static void seed(Connection c, String hash) throws SQLException {
