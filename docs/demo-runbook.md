@@ -75,7 +75,7 @@ Browser: đăng nhập từng role, mở Sales detail để thấy PaymentPanel,
 
 ## 5. History và môi trường đích
 
-Demo Flyway chạy **V1, V12–V18 SQL thật và V19/V20 Java migrations thật**; mười history rows, không có V2–V11. V19 checksum `-1747038565`, V20 `-63371400`; full catalog 57 codes / 81 grants. V16–V18 checksums: `886683154`, `781752451`, `878907841`. Demo cũ V1/V12–V15 được upgrade bằng SQL V16–V18 rồi kiểm tra grants, không ghi history thủ công. Reference grants Catalog/Staff seed riêng; 17 foundational pairs đi qua V19, không giả V2–V11 đã chạy. Demo cũ V18 nhận V19 khi resume; không dùng production runner hoặc giả history.
+Demo Flyway chạy **V1, V12–V18 SQL thật và V19/V20/V21 Java migrations thật**; 11 history rows, không có V2–V11. Checksums V19 `-1747038565`, V20 `-63371400`, V21 `-1557248784`; full catalog 64 codes, 61 runtime permissions / 85 grants. V16–V18 checksums: `886683154`, `781752451`, `878907841`. Demo cũ V1/V12–V15 được upgrade bằng SQL V16–V18 rồi kiểm tra grants, không ghi history thủ công. Reference grants Catalog/Staff seed riêng; 17 foundational pairs đi qua V19, không giả V2–V11 đã chạy. Demo cũ V18 nhận V19–V21 khi resume; không dùng production runner hoặc giả history.
 
 Không dùng production runner trên demo: V2–V11 có target/history guard riêng. Target vẫn cần [checklist V1–V18](target-migration-checklist.md), backup/restore, rollout approval và actual grants. Không sửa migration lịch sử, giả URL, baseline/repair để vượt guard. V16/V17 đã applied nhưng V18 pending cần quy trình chặng còn thiếu riêng, không chạy lại runner yêu cầu cả ba PENDING.
 
@@ -85,4 +85,4 @@ Không dùng production runner trên demo: V2–V11 có target/history guard ri�
 
 Demo chỉ dùng trên máy phát triển cá nhân, root bootstrap nội bộ named pipe; không deploy profile/accounts ra production. Target chưa có rollout/acceptance riêng thì giữ gate tương ứng tắt. Không đánh dấu toàn bộ release hoặc hồ sơ nộp DONE từ demo.
 
-Final V1: [rollout V19→V20](final-v1-authorization-rollout.md).
+Final V1: [rollout V19→V20](final-v1-authorization-rollout.md). UAT Phase 1 V21: [runbook](uat-phase1-runbook.md).

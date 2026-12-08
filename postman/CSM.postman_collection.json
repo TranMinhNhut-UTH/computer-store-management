@@ -285,7 +285,7 @@
                   "if ([200].includes(pm.response.code) && pm.response.text() && (pm.response.headers.get('Content-Type') || '').includes('json')) {",
                   " const j = pm.response.json();",
                   " pm.test('No credential/session projection', () => {const text=pm.response.text(); pm.expect(!text.includes('passwordHash') && !text.includes('sessionVersion') && !text.includes(pm.environment.get('testPassword'))).to.eql(true);});",
-                  " pm.test('fullName = API updated Sales',()=>pm.expect(j.fullName).to.eql(\"API updated Sales\"));pm.test('email = {{otherSalesUsername}}@api.example.invalid',()=>pm.expect(j.email).to.eql(\"{{otherSalesUsername}}@api.example.invalid\"));pm.test('phone = 0900000000',()=>pm.expect(j.phone).to.eql(\"0900000000\"));",
+                  " pm.test('fullName = API updated Sales',()=>pm.expect(j.fullName).to.eql(\"API updated Sales\"));pm.test('Staff email preserved',()=>pm.expect(j.email).to.eql(pm.variables.replaceIn('{{otherSalesUsername}}@api.example.invalid')));pm.test('phone = 0900000000',()=>pm.expect(j.phone).to.eql(\"0900000000\"));",
                   "}"
                 ]
               }

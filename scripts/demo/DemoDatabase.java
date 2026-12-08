@@ -91,7 +91,7 @@ class DemoDatabase {
                 .locations(LOCATIONS).createSchemas(false).cleanDisabled(true)
                 .baselineOnMigrate(false).outOfOrder(false).javaMigrations(new V19__reconcile_foundational_permissions(),new V20__final_v1_permissions(),new V21__uat_lifecycle_permissions()).target("21").load();
         check(java.util.Arrays.stream(flyway.info().all()).map(row -> row.getVersion().getVersion()).toList()
-                .equals(List.of("1", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "21")));
+                .equals(List.of("1", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21")));
         // An older demo may be upgraded with the actual V16-V18 SQL, never with production runners.
         var migrated = flyway.migrate();
         check(migrated.success && (initialize ? migrated.migrationsExecuted == 11
@@ -105,7 +105,7 @@ class DemoDatabase {
             }
         }
         flyway.validate();
-        check(List.of("1", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "21").equals(java.util.Arrays.stream(flyway.info().applied())
+        check(List.of("1", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21").equals(java.util.Arrays.stream(flyway.info().applied())
                 .map(row -> row.getVersion().getVersion()).toList()));
         try (var c = db.getConnection()) {
             verify(c, args[0], data);
