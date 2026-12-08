@@ -57,7 +57,6 @@ class ProductHttpTest {
         }
         var manager = user("manager").roles("MANAGER");
         mvc.perform(delete(BASE + "/42").with(manager).with(csrf())).andExpect(status().isForbidden());
-        mvc.perform(post(BASE + "/42/reactivate").with(manager).with(csrf())).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/inventory").with(manager)).andExpect(status().isForbidden());
         verifyNoInteractions(service);
     }
@@ -90,8 +89,8 @@ class ProductHttpTest {
                 .content("{\"information\":{},\"sellingPrice\":\"-1\"}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(delete(BASE + "/42")).andExpect(status().isMethodNotAllowed());
-        mvc.perform(post(BASE + "/42/reactivate")).andExpect(status().isNotFound());
-        verifyNoInteractions(service);
+        mvc.perform(post(BASE + "/42/reactivate")).andExpect(status().isOk());
+        verify(service).reactivate("42");
     }
 
     @Test void standaloneDispatchKeepsPriceSeparateAndSerializesItAsString() throws Exception {
