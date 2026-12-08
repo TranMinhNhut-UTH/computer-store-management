@@ -227,10 +227,10 @@ test('deactivate requires explicit confirm; cancel writes nothing and restores f
   assert.deepEqual(calls.find(call => call[0] === 'deactivate'), ['deactivate', record.id])
   assert.equal(container.querySelector('dialog'), null)
 })
-test('deactivate 409 explains the provisional Product reference restriction without a fake success', async () => {
+test('deactivate 409 explains the active Product reference restriction without a fake success', async () => {
   client.deactivate = async () => { throw { status: 409 } }
   await render(); await click(button('Ngừng sử dụng')); await submit()
-  assert.match(container.querySelector('dialog [role=alert]').textContent, /sản phẩm tham chiếu/)
+  assert.match(container.querySelector('dialog [role=alert]').textContent, /sản phẩm đang kinh doanh/)
   assert.equal(container.querySelector('.message-success'), null)
   assert.equal(calls.filter(call => call[0] === 'list').length, 1)
 })

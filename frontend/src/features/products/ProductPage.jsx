@@ -1,3 +1,7 @@
+import { formatVnd } from '../../format/display.js'
+import { SearchSelect } from '../../components/ui/SearchSelect.jsx'
+import { ReactivateAction } from '../../components/ui/ReactivateAction.jsx'
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { productClient } from '../../api/products.js'
 import { reportsClient } from '../../api/reports.js'
@@ -18,10 +22,10 @@ import { productValues, validateProduct } from './productForm.js'
 import './products.css'
 
 const blank = { sku: '', name: '', categoryId: '', brandName: '', modelCode: '', description: '', minStockLevel: '0', sellingPrice: '' }
-const titles = { create: 'Tạo sản phẩm', detail: 'Chi tiết sản phẩm', edit: 'Sửa sản phẩm', price: 'Đổi giá bán', deactivate: 'Ngừng kinh doanh' }
+const titles = { create: 'Tạo sản phẩm', detail: 'Chi tiết sản phẩm', edit: 'Sửa thông tin sản phẩm', price: 'Đổi giá bán', deactivate: 'Ngừng kinh doanh' }
 const permissionByAction = { create: 'PRODUCT_CREATE', edit: 'PRODUCT_UPDATE', price: 'PRODUCT_PRICE_UPDATE', deactivate: 'PRODUCT_DEACTIVATE' }
 const digits = new Intl.NumberFormat('vi-VN')
-const money = value => `${digits.format(BigInt(value))} ₫`
+const money = formatVnd
 const stockStatus = {
   OUT_OF_STOCK: { label: 'Hết hàng', variant: 'error' },
   LOW_STOCK: { label: 'Tồn thấp', variant: 'warning' },
@@ -79,54 +83,7 @@ function errorMessage(failure, action) {
 }
 
 function CategoryPicker({ client, current, value, onChange, error }) {
-  const [query, setQuery] = useState({ search: '', page: 0 })
-  const [attempt, retry] = useState(0)
-  const [settled, setSettled] = useState(null)
-  const { search, page } = query
-  const response = settled?.query === query && settled.attempt === attempt ? settled : null
-  const result = response?.result
-  const failure = response?.failure
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const { search, page } = query
-    client.list({ active: 'true', q: search.trim(), page, size: 20 }, { signal: controller.signal }).then(result => {
-      if (controller.signal.aborted) return
-      if (page > 0 && page >= result.totalPages) {
-        setQuery(previous => previous === query ? { ...query, page: Math.max(0, result.totalPages - 1) } : previous)
-      } else {
-        setSettled({ query, attempt, result })
-      }
-    }).catch(failure => {
-      if (!controller.signal.aborted) setSettled({ query, attempt, failure })
-    })
-    return () => controller.abort()
-  }, [client, query, attempt])
-
-  function setPage(page) { setQuery(previous => ({ ...previous, page })) }
-
-  const choices = result?.items ?? []
-  const chosen = choices.some(item => item.id === value)
-  return <div className="csm-field">
-    <TextInput label="Tìm danh mục đang sử dụng" value={search} maxLength={120}
-      onChange={event => setQuery({ search: event.target.value, page: 0 })} />
-    <label htmlFor="product-category">Danh mục</label>
-    <select id="product-category" name="categoryId" value={value} onChange={onChange} aria-invalid={Boolean(error) || undefined}
-      aria-describedby={error ? 'product-category-error' : undefined}>
-      <option value="">Chọn danh mục</option>
-      {value && !chosen && <option value={value}>{current?.id === value ? current.name : `Danh mục #${value}`}</option>}
-      {choices.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
-    </select>
-    {error && <p id="product-category-error" className="csm-field-error">{error}</p>}
-    {failure ? <ListError status={failure.status} message={errorMessage(failure)} onRetry={() => retry(count => count + 1)} />
-      : !result ? <p role="status">Đang tải danh mục…</p> : <>
-      {choices.length === 0 && <p>Không tìm thấy danh mục đang sử dụng.</p>}
-      {result.totalPages > 1 && <div className="product-actions">
-        <Button variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Danh mục trước</Button>
-        <Button variant="secondary" disabled={page + 1 >= result.totalPages} onClick={() => setPage(page + 1)}>Danh mục sau</Button>
-      </div>}
-    </>}
-  </div>
+ return <SearchSelect label="Danh mục" name="categoryId" value={value} selectedLabel={current?.id===value?current.name:undefined} client={client} error={error} labelFor={item=>`${item.code} - ${item.name}`} onChange={value=>onChange({target:{value}})} />
 }
 
 export function ProductPage({ client = productClient, categories = categoryClient,
@@ -245,7 +202,7 @@ export function ProductPage({ client = productClient, categories = categoryClien
   return <div className="product-page">
     <PageHeader title="Quản lý sản phẩm" description="Tra cứu SKU, danh mục, giá bán và trạng thái kinh doanh."
       actions={canCreate && <Button id="product-create" onClick={() => open('create')}>Tạo sản phẩm</Button>} />
-    {notice && <p role="status" className="message message-success">{notice}</p>}
+    {notice && <SuccessNotice>{notice}</SuccessNotice>}
     <Card aria-label="Danh sách sản phẩm">
       <RecordFilters label="Tìm kiếm sản phẩm" statusId="product-active" searchLabel="Tìm SKU, tên, hãng hoặc model"
         searchName="product-search" maxLength={200} search={search} active={query.active}
@@ -265,8 +222,9 @@ export function ProductPage({ client = productClient, categories = categoryClien
               <td><time dateTime={record.updatedAt}>{formatVietnameseDate(record.updatedAt, { withTime: true })}</time></td>
               <td><div className="product-actions">
                 <Button variant="secondary" aria-label={`Xem sản phẩm ${record.sku}`} onClick={() => open('detail', record.id)}>Xem</Button>
-                {canWrite('edit') && <Button variant="secondary" aria-label={`Sửa sản phẩm ${record.sku}`} onClick={() => open('edit', record.id)}>Sửa</Button>}
+                {canWrite('edit') && <Button variant="secondary" aria-label={`Sửa sản phẩm ${record.sku}`} onClick={() => open('edit', record.id)}>Sửa thông tin</Button>}
                 {canWrite('price') && <Button variant="secondary" aria-label={`Đổi giá bán ${record.sku}`} onClick={() => open('price', record.id)}>Đổi giá</Button>}
+                <ReactivateAction onBegin={()=>setNotice('')} record={record} allowed={result?.allowedActions?.includes('PRODUCT_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã sử dụng lại hồ sơ, giữ nguyên lịch sử.');refreshList(v=>v+1)}} />
                 {record.active && canWrite('deactivate') && <Button variant="secondary" className="product-danger"
                   aria-label={`Ngừng kinh doanh ${record.sku}`} onClick={() => open('deactivate', record.id)}>Ngừng kinh doanh</Button>}
               </div></td>

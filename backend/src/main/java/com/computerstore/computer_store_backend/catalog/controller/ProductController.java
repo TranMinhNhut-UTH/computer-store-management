@@ -44,6 +44,9 @@ public class ProductController {
         return products.updatePrice(id, input);
     }
 
+    @PostMapping("/{id}/reactivate")
+    public ProductResponse reactivate(@PathVariable String id) { return products.reactivate(id); }
+
     @PostMapping("/{id}/deactivate")
     public ProductResponse deactivate(@PathVariable String id) { return products.deactivate(id); }
 }

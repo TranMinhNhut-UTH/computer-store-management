@@ -621,22 +621,30 @@
     {
       "key": "sales01",
       "role": "SALES_STAFF",
-      "fullName": "Nhân viên UAT bán hàng 01"
+      "fullName": "Nguyễn Minh Anh",
+      "email": "sales01@uat.example.invalid",
+      "phone": "0000000101"
     },
     {
       "key": "sales02",
       "role": "SALES_STAFF",
-      "fullName": "Nhân viên UAT bán hàng 02"
+      "fullName": "Trần Thu Hà",
+      "email": "sales02@uat.example.invalid",
+      "phone": "0000000102"
     },
     {
       "key": "warehouse01",
       "role": "WAREHOUSE_STAFF",
-      "fullName": "Nhân viên UAT kho 01"
+      "fullName": "Lê Quốc Bảo",
+      "email": "warehouse01@uat.example.invalid",
+      "phone": "0000000103"
     },
     {
       "key": "warehouse02",
       "role": "WAREHOUSE_STAFF",
-      "fullName": "Nhân viên UAT kho 02"
+      "fullName": "Phạm Hoàng Nam",
+      "email": "warehouse02@uat.example.invalid",
+      "phone": "0000000104"
     }
   ],
   "expected": {

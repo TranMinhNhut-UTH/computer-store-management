@@ -1,3 +1,5 @@
+import { ReactivateAction } from '../../components/ui/ReactivateAction.jsx'
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { supplierClient } from '../../api/suppliers.js'
 import { Button } from '../../components/ui/Button.jsx'
@@ -134,7 +136,7 @@ export function SupplierPage({ client = supplierClient }) {
   return <div className="category-page" id="supplier-page" tabIndex={-1}>
     <PageHeader title="Quản lý nhà cung cấp" description="Tra cứu thông tin liên hệ và trạng thái sử dụng."
       actions={allowed('create') && <Button onClick={() => open('create')}>Thêm nhà cung cấp</Button>} />
-    {notice && <p role="status" className="message message-success">{notice}</p>}
+    {notice && <SuccessNotice>{notice}</SuccessNotice>}
     <Card aria-label="Danh sách nhà cung cấp">
       <RecordFilters label="Tìm kiếm nhà cung cấp" statusId="supplier-active" searchLabel="Tìm theo mã hoặc tên"
         maxLength={200} search={search} active={query.active} changed={Boolean(search || query.q || query.active)}
@@ -156,6 +158,7 @@ export function SupplierPage({ client = supplierClient }) {
               <td><div className="category-row-actions">
                 <Button variant="secondary" aria-label={`Xem ${item.code}`} onClick={() => open('detail', item.id)}>Xem</Button>
                 {allowed('edit') && <Button variant="secondary" aria-label={`Sửa ${item.code}`} onClick={() => open('edit', item.id)}>Sửa</Button>}
+                <ReactivateAction onBegin={()=>setNotice('')} record={item} allowed={result?.allowedActions?.includes('SUPPLIER_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã sử dụng lại hồ sơ, giữ nguyên lịch sử.');setReload(v=>v+1)}} />
                 {item.active && allowed('deactivate') && <Button variant="secondary" className="category-deactivate"
                   aria-label={`Ngừng sử dụng ${item.code}`} onClick={() => open('deactivate', item.id)}>Ngừng sử dụng</Button>}
               </div></td>

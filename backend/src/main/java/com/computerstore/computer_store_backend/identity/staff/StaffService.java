@@ -83,6 +83,7 @@ public class StaffService {
         var username = IdentifierNormalizer.username(input.username());
         if (username == null || username.isEmpty() || username.length() > 100) throw invalid();
         var selected = selectedRoles(input.roles());
+        if (text(input.email(), 254, true) == null || text(input.phone(), 30, true) == null) throw invalid();
         if (users.existsByUsername(username)) throw conflict("This username is already in use.");
         var user = BeanUtils.instantiateClass(AppUser.class);
         user.setUsername(username);
@@ -148,7 +149,9 @@ public class StaffService {
         // Same sentinel as initial ADMIN bootstrap. Take it before reading actor, target or links.
         // READ_COMMITTED prevents a second writer from authorizing against a pre-lock snapshot.
         roles.lockAdminRole().orElseThrow(() -> conflict("The ADMIN role is unavailable."));
-        return require(codes);
+        var access = require(codes);
+        if (assignments.invalidRoleAccounts() != 0) throw conflict("Legacy accounts must have exactly one role; inspect before changing staff. No assignments were changed.");
+        return access;
     }
 
     private ResolvedAccess require(PermissionCode... codes) {
@@ -170,7 +173,7 @@ public class StaffService {
     }
 
     private List<AppRole> selectedRoles(List<String> requested) {
-        if (requested == null || requested.isEmpty() || requested.size() > EmployeeRole.values().length) throw invalid();
+        if (requested == null || requested.size() != 1) throw invalid();
         var codes = new HashSet<String>();
         for (var role : requested) {
             if (!validRole(role) || !codes.add(role)) throw invalid();
@@ -218,8 +221,11 @@ public class StaffService {
                     .ifPresent(other -> { throw conflict("This email is already in use."); });
         }
         user.setFullName(text(fullName, 150, true));
-        user.setEmail(text(normalizedEmail, 254, false));
-        user.setPhone(text(phone, 30, false));
+        var emailValue = text(normalizedEmail, 254, false);
+        var phoneValue = text(phone, 30, false);
+        if (user.getId() != null && ((user.getEmail() != null && emailValue == null) || (user.getPhone() != null && phoneValue == null))) throw invalid();
+        user.setEmail(emailValue);
+        user.setPhone(phoneValue);
         user.setUpdatedAt(time.now());
     }
 

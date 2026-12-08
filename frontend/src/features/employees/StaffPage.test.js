@@ -82,6 +82,9 @@ test('staff creation validates field errors and clears the password after a serv
   await fill('username', 'new.employee')
   await fill('fullName', 'New employee')
   await fill('password', 'fixture input')
+  await fill('confirmPassword','fixture input')
+  await fill('email','new.employee@example.test')
+  await fill('phone','0900000000')
   await click(container.querySelector('[value=MANAGER]'))
   await submit()
   assert.deepEqual(calls[0][1].roles, ['MANAGER'])
@@ -100,7 +103,7 @@ test('editing, role assignment and lock confirmation are separate commands', asy
   await click(labelled('Vai trò của staff.one'))
   await click(container.querySelector('[value=MANAGER]'))
   await submit()
-  assert.deepEqual(calls.find(([kind]) => kind === 'roles'), ['roles', employee.id, ['SALES_STAFF', 'MANAGER']])
+  assert.deepEqual(calls.find(([kind]) => kind === 'roles'), ['roles', employee.id, ['MANAGER']])
   await click(labelled('Khóa staff.one'))
   assert.equal(calls.some(([kind]) => kind === 'active'), false)
   await click(button('Xác nhận khóa'))
@@ -112,7 +115,8 @@ test('self lock is hidden and the administrator role cannot be unchecked for the
   await render(employee.id)
   assert.equal(labelled('Khóa staff.one'), undefined)
   await click(labelled('Vai trò của staff.one'))
-  assert.equal(container.querySelector('[value=ADMIN]').disabled, true)
+  assert.equal(container.querySelector('[value=ADMIN]').checked, true)
+  assert.equal(container.querySelector('[value=MANAGER]').disabled, true)
 })
 
 test('staff list reports loading, empty and access denial without stale controls', async () => {

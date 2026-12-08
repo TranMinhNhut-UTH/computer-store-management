@@ -98,6 +98,21 @@ public class SalesOrderService {
                 result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages(), actions);
     }
 
+    public SalesOrderResponses.Page list(String status, LocalDateTime from, LocalDateTime to, int page, int size, String q, String creator) {
+        if ((q == null || q.isBlank()) && (creator == null || creator.isBlank())) return list(status,from,to,page,size);
+        var actions=permissions.availableActions(SALE_READ,ACTIONS.toArray(PermissionCode[]::new));
+        var actor=actors.requireActor();
+        boolean manager=permissions.hasRole(SALE_READ,EmployeeRole.MANAGER);
+        if (!manager) permissions.requireSalesDocumentScope(SALE_READ.code(),actor.userId());
+        if (!manager && creator != null && !creator.isBlank()) throw new BusinessException(ErrorCode.ACCESS_DENIED,ErrorCode.ACCESS_DENIED.detail());
+        if (from != null && to != null && !from.isBefore(to)) throw invalid();
+        var result=orders.searchFiltered(manager?null:actor.userId(),pattern(creator),pattern(q),status(status),from,to,ListPagination.request(page,size,"createdAt",SalesOrderService::invalid));
+        return new SalesOrderResponses.Page(result.map(SalesOrderService::summary).getContent(),result.getNumber(),result.getSize(),result.getTotalElements(),result.getTotalPages(),actions);
+    }
+    private static String pattern(String value) {
+        var clean=text(value,200);return clean==null?null:"%"+clean.toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+    }
+
     public SalesOrderResponses.Detail detail(String id) {
         permissions.requirePermission(SALE_READ.code());
         long orderId = id(id);
@@ -371,7 +386,7 @@ public class SalesOrderService {
                 instant(order.getCompletedAt()),
                 order.getCancelledBy() == null ? null : order.getCancelledBy().getUsername(),
                 instant(order.getCancelledAt()), order.getCancelReason(),
-                instant(order.getCreatedAt()), instant(order.getUpdatedAt()), actions);
+                instant(order.getCreatedAt()), instant(order.getUpdatedAt()), actions, order.getCreatedBy().getFullName());
     }
 
     private static SalesOrderResponses.Summary summary(SalesOrder order) {
@@ -379,7 +394,7 @@ public class SalesOrderService {
         return new SalesOrderResponses.Summary(order.getId().toString(), order.getOrderNo(), order.getStatus().name(),
                 customer == null ? null : customer.getId().toString(), customer == null ? null : customer.getFullName(),
                 order.getTotalAmount().toPlainString(), order.getCreatedBy().getUsername(),
-                instant(order.getCreatedAt()), instant(order.getUpdatedAt()));
+                instant(order.getCreatedAt()), instant(order.getUpdatedAt()), order.getCreatedBy().getFullName());
     }
 
     private static SalesOrderResponses.Item itemResponse(SalesOrderItem item) {

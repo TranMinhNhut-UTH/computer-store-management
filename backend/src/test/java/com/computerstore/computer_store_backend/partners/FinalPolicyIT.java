@@ -61,7 +61,7 @@ class FinalPolicyIT {
      StaffManagementIT.expect(actor.equals("admin")?200:403,session.read("/api/v1/roles"));
      var caps=StaffManagementIT.expect(200,session.read("/api/v1/auth/ui-capabilities")).get("permissions");var advertised=new HashSet<String>();caps.forEach(x->advertised.add(x.asString()));
      assertEquals(actor.equals("admin"),advertised.contains("ROLE_READ"));assertEquals(actor.equals("admin"),advertised.contains("PERMISSION_READ"));assertEquals(actor.equals("manager"),advertised.contains("CUSTOMER_DEACTIVATE"));assertEquals(actor.equals("manager")||actor.equals("sales")||actor.equals("other"),advertised.contains("REFUND_READ"));
-     var catalog=StaffManagementIT.expect(actor.equals("admin")?200:403,session.read("/api/v1/permissions"));if(actor.equals("admin")){assertEquals(60,catalog.get("items").size());assertFalse(catalog.toString().contains("password"));}
+     var catalog=StaffManagementIT.expect(actor.equals("admin")?200:403,session.read("/api/v1/permissions"));if(actor.equals("admin")){assertEquals(64,catalog.get("items").size());assertFalse(catalog.toString().contains("password"));}
      StaffManagementIT.expect(403,session.write("POST","/api/v1/roles",Map.of("code","EXTRA")));
      StaffManagementIT.expect(actor.equals("manager")||actor.equals("sales")?200:403,session.read("/api/v1/sales-orders/100/refunds"));
     }

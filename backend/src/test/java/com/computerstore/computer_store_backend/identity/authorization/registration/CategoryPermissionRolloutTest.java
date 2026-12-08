@@ -37,7 +37,7 @@ class CategoryPermissionRolloutTest {
     }
 
     @ParameterizedTest @EnumSource(value = PermissionCode.class, mode = EnumSource.Mode.EXCLUDE,
-            names = {"CATEGORY_READ", "CATEGORY_CREATE", "CATEGORY_UPDATE", "CATEGORY_DEACTIVATE"})
+            names = {"CATEGORY_READ", "CATEGORY_CREATE", "CATEGORY_UPDATE", "CATEGORY_DEACTIVATE", "CATEGORY_REACTIVATE"})
     void everyOtherCatalogPermissionIncludingAllNineProvisionalIsOutsideThisRollout(PermissionCode code) {
         assertThrows(IllegalArgumentException.class,
                 () -> new CategoryPermissionRollout.Grant(EmployeeRole.MANAGER, code));

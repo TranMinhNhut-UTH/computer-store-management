@@ -56,7 +56,7 @@ public class ProductService {
 
     public ProductPageResponse list(String query, Boolean active, String categoryId, int page, int size) {
         var allowedActions = permissions.availableActions(PRODUCT_READ,
-                PRODUCT_UPDATE, PRODUCT_PRICE_UPDATE, PRODUCT_DEACTIVATE, PRODUCT_CREATE);
+                PRODUCT_UPDATE, PRODUCT_PRICE_UPDATE, PRODUCT_DEACTIVATE, PRODUCT_CREATE, PRODUCT_REACTIVATE);
         if (!creationEnabled || !allowedActions.contains(PRODUCT_PRICE_UPDATE.code())) {
             allowedActions = allowedActions.stream().filter(code -> !PRODUCT_CREATE.code().equals(code)).toList();
         }
@@ -133,6 +133,22 @@ public class ProductService {
         var amount = price(request.sellingPrice());
         var product = locked(id(id));
         product.setSellingPrice(amount);
+        product.setUpdatedAt(time.now());
+        return response(save(product));
+    }
+
+    @Transactional
+    public ProductResponse reactivate(String id) {
+        permissions.requirePermissionForRole(com.computerstore.computer_store_backend.identity.authorization.PermissionCode.PRODUCT_REACTIVATE,
+                com.computerstore.computer_store_backend.identity.authorization.EmployeeRole.MANAGER);
+        var productId = id(id);
+        var initial = products.findById(productId).orElseThrow(ProductService::notFound);
+        var categoryId = initial.getCategory().getId();
+        activeCategory(categoryId); // Category -> Product, same order as create/reassignment.
+        var product = locked(productId);
+        if (!categoryId.equals(product.getCategory().getId())) throw conflict("Product category changed; retry with fresh data.");
+        if (Boolean.TRUE.equals(product.getActive())) throw conflict("The record is already active.");
+        product.setActive(true);
         product.setUpdatedAt(time.now());
         return response(save(product));
     }

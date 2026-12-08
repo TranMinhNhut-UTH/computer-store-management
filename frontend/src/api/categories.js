@@ -42,6 +42,7 @@ export function createCategoryClient(fetchRequest = globalThis.fetch.bind(global
     async detail(id, options = {}) { return category(await request(path(id), options)) },
     create(values) { return mutate(BASE, 'POST', values) },
     update(id, values) { return mutate(path(id), 'PUT', values) },
+    reactivate(id) { return mutate(`${path(id)}/reactivate`, 'POST') },
     deactivate(id) { return mutate(`${path(id)}/deactivate`, 'POST') },
   }
 }

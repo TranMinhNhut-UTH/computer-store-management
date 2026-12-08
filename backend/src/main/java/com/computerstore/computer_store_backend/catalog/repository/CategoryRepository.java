@@ -19,7 +19,7 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     String SEARCH_QUERY = "select c from Category c" + SEARCH_WHERE;
     String COUNT_QUERY = "select count(c) from Category c" + SEARCH_WHERE;
     String LOCK_QUERY = "select c from Category c where c.id = :id";
-    String REFERENCES_QUERY = "select p from Product p where p.category.id = :categoryId";
+    String REFERENCES_QUERY = "select p from Product p where p.category.id = :categoryId and p.active = true";
 
     Optional<Category> findByCode(String code);
     List<Category> findAllByActiveTrueOrderByNameAsc();

@@ -22,12 +22,12 @@ class DevelopmentDatabase {
    var source=new MysqlDataSource();source.setURL(URL);source.setUser(env("DB_USERNAME"));source.setPassword(env("DB_PASSWORD"));
    verifySources(repo);
    try(var c=source.getConnection()){readonly(c);history(c,repo);grants(c,repo);c.rollback();}
-   if(args[0].equals("check")){System.out.println("PASS: development target/schema and V1-V20 checksums; no migrations executed");return;}
+   if(args[0].equals("check")){System.out.println("PASS: development target/schema and V1-V21 checksums; no migrations executed");return;}
    require(args[3].matches("[A-Z][A-Z0-9]{1,9}"),"Invalid seed prefix");
    Path state=Path.of(args[2]).toAbsolutePath().normalize();Files.createDirectories(state);
    require(!state.toRealPath().startsWith(repo),"Seed state/backups must be outside repository");
    Path info=state.resolve("backup.properties");
-   if(args[0].equals("preserve")){verifyExisting(source,state,info,args[3],repo);sampleCounts(source,state,args[3]);System.out.println("PASS: ALL original rows, user passwords/roles/audit and V1-V20 history SAME");return;}
+   if(args[0].equals("preserve")){verifyExisting(source,state,info,args[3],repo);sampleCounts(source,state,args[3]);System.out.println("PASS: ALL original rows, user passwords/roles/audit and V1-V21 history SAME");return;}
    try(var c=source.getConnection()){readonly(c);grants(c,repo);c.rollback();}
    if(Files.exists(info)){verifyExisting(source,state,info,args[3],repo);proof(state,load(info));System.out.println("PASS: resume backup SHA256 and original rows verified");return;}
    Path marker=state.resolve("backup.in-progress");Files.createFile(marker); // A failed backup requires investigation, never an automatic overwrite/retry.
@@ -35,7 +35,7 @@ class DevelopmentDatabase {
    try(var c=source.getConnection()){readonly(c);protectedRows=freeze(c,null);c.rollback();}
    Path root=Path.of(System.getProperty("user.home"),"CSM-Backups");Files.createDirectories(root);
    require(!root.toRealPath().startsWith(repo),"Backup must be outside Git");
-   Path backup=Files.createDirectory(root.resolve("computer_store_dev_uat_post_v20_"+LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))+"_"+UUID.randomUUID()));
+   Path backup=Files.createDirectory(root.resolve("computer_store_dev_uat_post_v21_"+LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))+"_"+UUID.randomUUID()));
    Path dump=backup.resolve("computer_store_dev.sql.partial");
    var pb=new ProcessBuilder(Path.of(env("CSM_MYSQL_HOME"),"bin/mysqldump.exe").toString(),"--no-defaults","--protocol=TCP","--host=127.0.0.1","--port=3306","--user="+env("DB_USERNAME"),"--single-transaction","--quick","--no-tablespaces","--set-gtid-purged=OFF","--routines","--events","--triggers","--default-character-set=utf8mb4","--dump-date","--result-file="+dump,"--databases","computer_store_dev").redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD);
    pb.environment().remove("DB_PASSWORD");pb.environment().put("MYSQL_PWD",env("DB_PASSWORD"));pb.environment().put("MYSQL_TEST_LOGIN_FILE",backup.resolve("no-login-file").toString());
@@ -48,10 +48,10 @@ class DevelopmentDatabase {
    String hash=hash(finalDump);Files.writeString(backup.resolve("SHA256.txt"),hash+"\n");
    try(var c=source.getConnection()){readonly(c);require(protectedRows.equals(freeze(c,protectedRows)),"Original rows changed while backing up; stop other writers");c.rollback();}
    try(var out=Files.newOutputStream(state.resolve("protected-rows.properties"),StandardOpenOption.CREATE_NEW)){protectedRows.store(out,"Private original-row fingerprints, not password hashes; never publish");}
-   Properties metadata=new Properties();metadata.setProperty("target",URL);metadata.setProperty("history","20");metadata.setProperty("prefix",args[3]);metadata.setProperty("dataset",hash(repo.resolve("scripts/seed/dataset.json")));metadata.setProperty("dump",finalDump.toString());metadata.setProperty("sha256",hash);
-   try(var out=Files.newOutputStream(info,StandardOpenOption.CREATE_NEW)){metadata.store(out,"Verified post-V20 backup before first seed mutation");}
+   Properties metadata=new Properties();metadata.setProperty("target",URL);metadata.setProperty("history","21");metadata.setProperty("prefix",args[3]);metadata.setProperty("dataset",hash(repo.resolve("scripts/seed/dataset.json")));metadata.setProperty("dump",finalDump.toString());metadata.setProperty("sha256",hash);
+   try(var out=Files.newOutputStream(info,StandardOpenOption.CREATE_NEW)){metadata.store(out,"Verified post-V21 backup before first seed mutation");}
    proof(state,metadata);Files.delete(marker);
-   System.out.println("PASS: fresh post-V20 backup (structural/SHA verified; restore rehearsal NOT performed): "+finalDump);
+   System.out.println("PASS: fresh post-V21 backup (structural/SHA verified; restore rehearsal NOT performed): "+finalDump);
   }catch(Throwable error){System.err.println("BLOCKED: "+(error instanceof Blocked?error.getMessage():error.getClass().getSimpleName())+". No automatic migration/grant/reset/restore.");System.exit(1);}
  }
  static String env(String key){String v=System.getenv(key);require(v!=null&&!v.isBlank(),"Missing secure connection configuration");return v;}
@@ -59,7 +59,7 @@ class DevelopmentDatabase {
  static void history(Connection c,Path repo)throws Exception {
   try(var s=c.createStatement();var r=s.executeQuery("SELECT DATABASE(),@@port,VERSION()")){require(r.next()&&"computer_store_dev".equals(r.getString(1))&&r.getInt(2)==3306&&r.getString(3).startsWith("8.0."),"Wrong MySQL target");}
   List<String> expected=Files.readAllLines(repo.resolve("scripts/seed/history.tsv"));int i=0;
-  try(var s=c.createStatement();var r=s.executeQuery("SELECT version,checksum,success FROM flyway_schema_history ORDER BY installed_rank")){while(r.next()){require(i<expected.size()&&(r.getString(1)+"\t"+r.getInt(2)).equals(expected.get(i))&&r.getBoolean(3),"V1-V20 history/checksum mismatch");i++;}}require(i==20,"Require exactly V1-V20 SUCCESS");
+  try(var s=c.createStatement();var r=s.executeQuery("SELECT version,checksum,success FROM flyway_schema_history ORDER BY installed_rank")){while(r.next()){require(i<expected.size()&&(r.getString(1)+"\t"+r.getInt(2)).equals(expected.get(i))&&r.getBoolean(3),"V1-V21 history/checksum mismatch");i++;}}require(i==21,"Require exactly V1-V21 SUCCESS");
   try(var s=c.createStatement();var r=s.executeQuery("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='app_user' AND column_name='session_version' AND column_type='bigint' AND is_nullable='NO' AND column_default='0'")){r.next();require(r.getInt(1)==1,"V12 column mismatch");}
   try(var s=c.createStatement();var r=s.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='inventory_adjustment_rejection' AND engine='InnoDB'")){r.next();require(r.getInt(1)==1,"V13 table missing");}
  }
@@ -71,14 +71,14 @@ class DevelopmentDatabase {
   Set<String> actual=new HashSet<>();try(var s=c.createStatement();var r=s.executeQuery("SELECT CONCAT(r.code,':',p.code) FROM role_permission rp JOIN app_role r ON r.id=rp.role_id JOIN permission p ON p.id=rp.permission_id")){while(r.next())actual.add(r.getString(1));}
   List<String> missing=new ArrayList<>();for(String line:Files.readAllLines(repo.resolve("scripts/seed/required-grants.tsv"))){String pair=line.replace('\t',':');if(!actual.contains(pair))missing.add(pair);}require(missing.isEmpty(),"Missing approved runtime grants: "+String.join(", ",missing));require(actual.equals(new HashSet<>(Files.readAllLines(repo.resolve("scripts/seed/required-grants.tsv")).stream().map(x->x.replace('\t',':')).toList())),"Unapproved runtime grants; stop without revoking");
   Set<String> codes=new HashSet<>();for(String pair:actual)codes.add(pair.split(":")[1]);
-  Set<String> seen=new HashSet<>();try(var st=c.createStatement();var r=st.executeQuery("SELECT code,name,description FROM permission")){while(r.next()){require(codes.contains(r.getString(1)) && r.getString(1).equals(r.getString(2)) && r.getString(3)==null && seen.add(r.getString(1)),"Unexpected permission catalog metadata");}}require(seen.equals(codes) && seen.size()==57,"Expected 57 canonical permissions");
+  Set<String> seen=new HashSet<>();try(var st=c.createStatement();var r=st.executeQuery("SELECT code,name,description FROM permission")){while(r.next()){require(codes.contains(r.getString(1)) && r.getString(1).equals(r.getString(2)) && r.getString(3)==null && seen.add(r.getString(1)),"Unexpected permission catalog metadata");}}require(seen.equals(codes) && seen.size()==61,"Expected 61 canonical permissions");
  }
  static void verifyExisting(MysqlDataSource source,Path state,Path info,String prefix,Path repo)throws Exception {
-  Properties p=load(info);require("20".equals(p.getProperty("history")),"Old backup state is not a post-V20 backup; review without deleting manifests");require(URL.equals(p.getProperty("target"))&&prefix.equals(p.getProperty("prefix"))&&hash(repo.resolve("scripts/seed/dataset.json")).equals(p.getProperty("dataset")),"Backup/state/dataset identity mismatch");require(hash(Path.of(p.getProperty("dump"))).equals(p.getProperty("sha256")),"Backup checksum changed");Properties rows=load(state.resolve("protected-rows.properties"));try(var c=source.getConnection()){readonly(c);history(c,repo);require(rows.equals(freeze(c,rows)),"Original rows/passwords/roles/data DIFFERENT; stop, do not reset or restore");c.rollback();}
+  Properties p=load(info);require("21".equals(p.getProperty("history")),"Old backup state is not a post-V21 backup; review without deleting manifests");require(URL.equals(p.getProperty("target"))&&prefix.equals(p.getProperty("prefix"))&&hash(repo.resolve("scripts/seed/dataset.json")).equals(p.getProperty("dataset")),"Backup/state/dataset identity mismatch");require(hash(Path.of(p.getProperty("dump"))).equals(p.getProperty("sha256")),"Backup checksum changed");Properties rows=load(state.resolve("protected-rows.properties"));try(var c=source.getConnection()){readonly(c);history(c,repo);require(rows.equals(freeze(c,rows)),"Original rows/passwords/roles/data DIFFERENT; stop, do not reset or restore");c.rollback();}
  }
  static String quote(String s){return "\""+s.replace("\\","\\\\").replace("\"","\\\"")+"\"";}
  static void proof(Path state,Properties p)throws Exception {
-  Files.writeString(state.resolve("backup-proof.json"),"{\"target\":"+quote(URL)+",\"prefix\":"+quote(p.getProperty("prefix"))+",\"history\":20,\"datasetSha256\":"+quote(p.getProperty("dataset"))+",\"dump\":"+quote(p.getProperty("dump"))+",\"sha256\":"+quote(p.getProperty("sha256"))+"}",StandardCharsets.UTF_8);
+  Files.writeString(state.resolve("backup-proof.json"),"{\"target\":"+quote(URL)+",\"prefix\":"+quote(p.getProperty("prefix"))+",\"history\":21,\"datasetSha256\":"+quote(p.getProperty("dataset"))+",\"dump\":"+quote(p.getProperty("dump"))+",\"sha256\":"+quote(p.getProperty("sha256"))+"}",StandardCharsets.UTF_8);
  }
  static void sampleCounts(MysqlDataSource source,Path state,String prefix)throws Exception {
   Map<String,String> queries=new LinkedHashMap<>();String code=" LIKE '"+prefix+"-%'",orders="o.notes LIKE '"+prefix+" SALE %'";

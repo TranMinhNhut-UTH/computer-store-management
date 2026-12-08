@@ -5,7 +5,7 @@ const base = '/api/v1/products'
 const idPattern = /^[1-9][0-9]{0,18}$/
 const integerPattern = /^(0|[1-9][0-9]{0,18})$/
 const infoFields = ['sku', 'name', 'categoryId', 'brandName', 'modelCode', 'description', 'minStockLevel']
-const writePermissions = ['PRODUCT_UPDATE', 'PRODUCT_PRICE_UPDATE', 'PRODUCT_DEACTIVATE', 'PRODUCT_CREATE']
+const writePermissions = ['PRODUCT_UPDATE', 'PRODUCT_PRICE_UPDATE', 'PRODUCT_DEACTIVATE', 'PRODUCT_REACTIVATE', 'PRODUCT_CREATE']
 function information(values) {
   return Object.fromEntries(infoFields.map(key => [key, values[key]]))
 }
@@ -61,6 +61,7 @@ export function createProductClient(fetchRequest = globalThis.fetch.bind(globalT
     create(values) { return mutate(base, 'POST', { information: information(values), sellingPrice: values.sellingPrice }) },
     update(id, values) { return mutate(path(id), 'PUT', information(values)) },
     updatePrice(id, sellingPrice) { return mutate(`${path(id)}/price`, 'PUT', { sellingPrice }) },
+    reactivate(id) { return mutate(`${path(id)}/reactivate`, 'POST') },
     deactivate(id) { return mutate(`${path(id)}/deactivate`, 'POST') },
   }
 }

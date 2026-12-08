@@ -21,8 +21,8 @@ public class SalesOrderController {
     public SalesOrderResponses.Page list(@RequestParam(required = false) String status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return orders.list(status, from, to, page, size);
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size, @RequestParam(required=false) String q, @RequestParam(required=false) String creator) {
+        return (q==null||q.isBlank()) && (creator==null||creator.isBlank()) ? orders.list(status,from,to,page,size) : orders.list(status, from, to, page, size, q, creator);
     }
 
     @GetMapping("/{id}")

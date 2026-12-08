@@ -126,10 +126,10 @@ class CategoryHttpTest {
                 .andExpect(jsonPath("$.instance").value(BASE+"/7"));
     }
 
-    @Test void noHardDeleteReactivateOrPatchOperationIsImplemented() throws Exception {
+    @Test void hardDeleteAndPatchAreNotImplementedAndReactivateRequiresItsPermission() throws Exception {
         mvc.perform(delete(BASE+"/7")).andExpect(status().isMethodNotAllowed());
         mvc.perform(patch(BASE+"/7").contentType(MediaType.APPLICATION_JSON).content(BODY)).andExpect(status().isMethodNotAllowed());
-        mvc.perform(post(BASE+"/7/reactivate")).andExpect(status().isNotFound());
+        mvc.perform(post(BASE+"/7/reactivate")).andExpect(status().isForbidden());
         verifyNoInteractions(repository);
     }
 }

@@ -1,3 +1,9 @@
+import { ProductAvailability } from './ProductAvailability.jsx'
+import { SearchSelect } from '../../components/ui/SearchSelect.jsx'
+import { DocumentCode } from '../../components/ui/DocumentCode.jsx'
+import { formatVnd, formatQuantity, vietnamLocalToUtc } from '../../format/display.js'
+import { ReturnInbox } from './ReturnInbox.jsx'
+import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { customerClient } from '../../api/customers.js'
 import { productClient } from '../../api/products.js'
@@ -42,7 +48,12 @@ function errorText(error) {
 
 export function SalesPage({ permissions = [], client = salesClient, customersApi = customerClient,
   productsApi = productClient, returnsApi = salesReturnsClient, paymentsApi = paymentClient }) {
-  const [query, setQuery] = useState({ status: '', from: '', to: '', page: 0 })
+  const [query, setQuery] = useState({ status: '', from: '', to: '', q: '', creator: '', page: 0 })
+  const draftProgress=useRef(null)
+  const [draftLines,setDraftLines]=useState([])
+  const [chosenProduct,setChosenProduct]=useState(null)
+  const [chosenCustomer,setChosenCustomer]=useState(null)
+  const [uncertainCreate,setUncertainCreate]=useState(false)
   const [reload, setReload] = useState(0)
   const [list, setList] = useState(null)
   const [dialog, setDialog] = useState(null)
@@ -62,7 +73,7 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
 
   useEffect(() => {
     const controller = new AbortController()
-    client.list(query, { signal: controller.signal }).then(
+    client.list({...query,from:vietnamLocalToUtc(query.from),to:vietnamLocalToUtc(query.to)}, { signal: controller.signal }).then(
       data => { if (!controller.signal.aborted) setList({ query, reload, result: data }) },
       error => { if (!controller.signal.aborted) setList({ query, reload, error }) },
     )
@@ -76,16 +87,10 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
     setReload(value => value + 1)
   }
 
-  async function resources() {
-    const [customerPage, productPage] = await Promise.all([
-      customersApi.list({ active: 'true', size: 100 }),
-      productsApi.list({ active: 'true', size: 100 }),
-    ])
-    setCustomers(customerPage.items)
-    setProducts(productPage.items)
-  }
+  async function resources() { /* SearchSelect loads bounded pages on demand. */ }
 
   async function openCreate() {
+    draftProgress.current=null;setDraftLines([]);setChosenProduct(null);setChosenCustomer(null);setUncertainCreate(false)
     setFailure(null); setNotice(''); setValues(emptyForm); setDialog({ action: 'create', loading: true })
     try { await resources(); setDialog({ action: 'create' }) }
     catch (error) { setFailure(error); setDialog({ action: 'create' }) }
@@ -113,10 +118,11 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
     setSaving(true); setFailure(null)
     try {
       if (dialog.action === 'create') {
-        const created = await client.create({
-          customerId: values.customerId || null, notes: values.notes || null,
-        })
-        setRecord(created); setDialog({ action: 'detail' }); setNotice('Đã tạo đơn bán nháp.')
+        if(uncertainCreate)return
+        if(!draftProgress.current){try{draftProgress.current=await client.create({customerId:values.customerId||null,notes:values.notes||null})}catch(error){if(!error.status||error.status>=500)setUncertainCreate(true);throw error}}
+        let created=draftProgress.current
+        if(draftLines.length){created=await client.detail(created.id);for(const line of draftLines){const existing=created.items.find(x=>x.productId===line.id);if(existing){if(existing.quantity!==line.quantity)throw {status:409};continue}created=await client.addItem(created.id,{productId:line.id,quantity:line.quantity})}}
+        setRecord(created);setDialog({action:'detail'});setDraftLines([]);setNotice('Đã lưu đầy đủ đơn bán nháp và dòng hàng.')
       } else if (dialog.action === 'edit') {
         const updated = await client.update(record.id, {
           customerId: values.customerId || null, notes: values.notes || null,
@@ -188,19 +194,22 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
   return <section className="category-page sales-page">
     <PageHeader title="Quản lý đơn bán" description="Tạo đơn nháp, quản lý dòng hàng và xác nhận xuất kho."
       actions={actionAllowed('create') && <Button onClick={openCreate}>Tạo đơn bán</Button>} />
-    {notice && <p role="status" className="message message-success">{notice}</p>}
+    {notice && <SuccessNotice>{notice}</SuccessNotice>}
+    <div hidden={Boolean(dialog)}><ReturnInbox permissions={permissions} onOpen={openDetail} />
     <Card aria-label="Danh sách đơn bán">
-      <form className="sales-filters" aria-label="Lọc đơn bán">
+      <form className="sales-filters" aria-label="Lọc đơn bán" onSubmit={e=>e.preventDefault()}>
+        <TextInput label="Tìm mã đơn hoặc khách hàng" value={query.q} onChange={e=>setQuery({...query,q:e.target.value,page:0})}/>
+        {permissions.includes('RETURN_CONFIRM')&&<TextInput label="Nhân viên bán hàng (tên hoặc username)" value={query.creator} onChange={e=>setQuery({...query,creator:e.target.value,page:0})}/>}
         <label>Trạng thái<select value={query.status} onChange={event => setQuery({
           ...query, status: event.target.value, page: 0,
         })}>
           <option value="">Tất cả</option>{Object.entries(labels).map(([key, value]) =>
             <option key={key} value={key}>{value}</option>)}
         </select></label>
-        <label>Từ (UTC)<input type="datetime-local" value={query.from} onChange={event => setQuery({
+        <label>Từ (giờ Việt Nam)<input type="datetime-local" value={query.from} onChange={event => setQuery({
           ...query, from: event.target.value, page: 0,
         })} /></label>
-        <label>Đến (UTC, không gồm)<input type="datetime-local" value={query.to} onChange={event => setQuery({
+        <label>Đến (giờ Việt Nam, không gồm)<input type="datetime-local" value={query.to} onChange={event => setQuery({
           ...query, to: event.target.value, page: 0,
         })} /></label>
       </form>
@@ -214,10 +223,10 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
                   <thead><tr>{['Mã đơn', 'Khách hàng', 'Trạng thái', 'Tổng tiền', 'Ngày tạo', 'Thao tác']
                     .map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
                   <tbody>{result.items.map(item => <tr key={item.id}>
-                    <th scope="row">{item.orderNo}</th><td>{item.customerName || 'Khách vãng lai'}</td>
+                    <th scope="row"><DocumentCode value={item.orderNo}/></th><td>{item.customerName || 'Khách vãng lai'}</td>
                     <td><StatusBadge variant={item.status === 'COMPLETED' ? 'success'
                       : item.status === 'CANCELLED' ? 'error' : 'warning'}>{status(item)}</StatusBadge></td>
-                    <td>{item.totalAmount}</td>
+                    <td>{formatVnd(item.totalAmount)}</td>
                     <td><time dateTime={item.createdAt}>{formatVietnameseDate(item.createdAt, { withTime: true })}</time></td>
                     <td><Button variant="secondary" onClick={() => openDetail(item.id)}>Chi tiết</Button></td>
                   </tr>)}</tbody>
@@ -226,7 +235,8 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
               <RecordPagination result={result} noun="đơn bán" onPage={page => setQuery({ ...query, page })} />
             </>}
     </Card>
-    {dialog && <CategoryDialog title={dialog.action === 'create' ? 'Tạo đơn bán nháp'
+    </div>
+    {dialog && <SalesWorkspace title={dialog.action === 'create' ? 'Tạo đơn bán nháp'
       : dialog.action === 'edit' ? 'Sửa thông tin đơn bán'
         : dialog.action === 'add-item' ? 'Thêm dòng hàng'
           : dialog.action === 'cancel' ? 'Hủy đơn bán' : 'Chi tiết đơn bán'}
@@ -249,28 +259,34 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
       </form>}
       {(dialog.action === 'create' || dialog.action === 'edit') && <form onSubmit={submit}>
         <fieldset disabled={saving}>
-          <label className="csm-field">Khách hàng (không bắt buộc)<select value={values.customerId}
-            onChange={event => setValues({ ...values, customerId: event.target.value })}>
-            <option value="">Khách vãng lai</option>{customers.map(item =>
-              <option key={item.id} value={item.id}>{item.code} — {item.fullName}</option>)}
-          </select></label>
-          <TextInput label="Ghi chú" maxLength={1000} value={values.notes}
+          <SearchSelect label="Khách hàng (không bắt buộc)" value={values.customerId} selectedLabel={chosenCustomer?.fullName??record?.customerName} client={customersApi} labelFor={item=>`${item.code} — ${item.fullName}`} onChange={customerId=>setValues({...values,customerId})} onSelect={setChosenCustomer} disabled={Boolean(draftProgress.current)}/>
+          <TextInput disabled={Boolean(draftProgress.current)&&dialog.action==='create'} label="Ghi chú" maxLength={1000} value={values.notes}
             onChange={event => setValues({ ...values, notes: event.target.value })} />
         </fieldset>
+        {dialog.action==='create'&&<section aria-label="Dòng hàng nháp">
+          <SearchSelect label="Sản phẩm" value={chosenProduct?.id??''} selectedLabel={chosenProduct?.name} client={productsApi} labelFor={x=>`${x.sku} — ${x.name}`} onChange={()=>{}} onSelect={setChosenProduct}/>
+          {chosenProduct&&<><p>Giá tạm tính: {formatVnd(chosenProduct.sellingPrice)}</p><ProductAvailability productId={chosenProduct.id} permissions={permissions}/><TextInput label="Số lượng thêm" inputMode="numeric" value={values.quantity} onChange={e=>setValues({...values,quantity:e.target.value})}/><Button variant="secondary" disabled={saving||!(/^[1-9][0-9]{0,18}$/.test(values.quantity))||draftLines.some(x=>x.id===chosenProduct.id)} onClick={()=>setDraftLines([...draftLines,{...chosenProduct,quantity:values.quantity}])}>Thêm vào đơn nháp</Button></>}
+          {draftLines.map((line,index)=><div className="sales-line" key={line.id}><strong>{line.sku} — {line.name}</strong><TextInput label={`Số lượng nháp ${line.sku}`} value={line.quantity} inputMode="numeric" disabled={Boolean(draftProgress.current)} onChange={e=>setDraftLines(draftLines.map((x,i)=>i===index?{...x,quantity:e.target.value}:x))}/><span>{formatVnd(BigInt(line.sellingPrice)*BigInt(/^[1-9][0-9]*$/.test(line.quantity)?line.quantity:'0'))}</span><Button variant="secondary" disabled={Boolean(draftProgress.current)} onClick={()=>setDraftLines(draftLines.filter((_,i)=>i!==index))}>Bỏ dòng</Button></div>)}
+          <p>Tổng tạm tính: {formatVnd(draftLines.reduce((sum,x)=>sum+BigInt(x.sellingPrice)*BigInt(/^[1-9][0-9]*$/.test(x.quantity)?x.quantity:'0'),0n))}</p>
+          {draftProgress.current&&<p role="status">Đã có đơn nháp {draftProgress.current.orderNo}. Thử lại đối chiếu dòng đã lưu, không tạo đơn mới.</p>}
+          {uncertainCreate&&<p role="alert">Chưa xác định kết quả tạo đơn. Quay về danh sách kiểm tra trước; không tự gửi lại để tránh tạo trùng.</p>}
+        </section>}
         <footer><Button variant="secondary" disabled={saving} onClick={close}>Hủy</Button>
-          <Button type="submit" loading={saving}>{dialog.action === 'create' ? 'Tạo đơn nháp' : 'Lưu thông tin'}</Button></footer>
+          <Button type="submit" loading={saving} disabled={uncertainCreate||draftLines.some(x=>!(/^[1-9][0-9]{0,18}$/.test(x.quantity)))}>{dialog.action === 'create' ? 'Tạo đơn nháp' : 'Lưu thông tin'}</Button></footer>
       </form>}
       {record && dialog.action === 'detail' && <>
-        <dl><div><dt>Mã đơn</dt><dd>{record.orderNo}</dd></div>
+        <nav className="sales-section-nav" aria-label="Các phần đơn bán"><a href="#sales-general">Thông tin chung</a><a href="#sales-products">Sản phẩm</a><a href="#sales-payment">Thanh toán</a><a href="#sales-returns">Trả hàng</a><a href="#sales-refunds">Hoàn tiền</a></nav>
+        <ol className="sales-workflow" aria-label="Tiến trình đơn"><li>Nháp</li><li>Xác nhận / xuất kho</li><li>Thanh toán và bàn giao độc lập</li><li>Hoàn tất</li></ol>
+        <dl id="sales-general"><div><dt>Mã đơn</dt><dd><DocumentCode value={record.orderNo}/></dd></div>
           <div><dt>Khách hàng</dt><dd>{record.customerName || 'Khách vãng lai'}</dd></div>
           <div><dt>Trạng thái</dt><dd>{status(record)}</dd></div>
-          <div><dt>Tổng tiền</dt><dd>{record.totalAmount} VND</dd></div>
-          <div><dt>Ghi chú</dt><dd>{record.notes || '—'}</dd></div></dl>
-        <div className="sales-lines"><h3>Dòng hàng</h3>
+          <div><dt>Tổng tiền</dt><dd>{formatVnd(record.totalAmount)}</dd></div>
+          <div><dt>Người lập</dt><dd>{record.creatorFullName??record.createdBy} ({record.createdBy})</dd></div><div><dt>Tạo lúc</dt><dd>{formatVietnameseDate(record.createdAt,{withTime:true})}</dd></div><div><dt>Ghi chú</dt><dd>{record.notes || '—'}</dd></div></dl>
+        <div id="sales-products" className="sales-lines"><h3>Dòng hàng</h3>
           {record.items.length === 0 ? <p className="csm-muted">Chưa có dòng hàng.</p> : record.items.map(item =>
             <div className="sales-line" key={item.id}>
               <strong>{item.sku} — {item.productName}</strong>
-              <span>Số lượng: {item.quantity} · {record.status === 'DRAFT' ? 'Giá tạm tính' : 'Đơn giá'}: {item.unitPrice} · Thành tiền: {item.lineTotal}</span>
+              <span>Số lượng: {formatQuantity(item.quantity)} · {record.status === 'DRAFT' ? 'Giá tạm tính' : 'Đơn giá'}: {formatVnd(item.unitPrice)} · Thành tiền: {formatVnd(item.lineTotal)}</span>
               {record.status === 'DRAFT' && actionAllowed('update') && <>
                 <label>Số lượng<input aria-label={`Số lượng ${item.sku}`} inputMode="numeric"
                   value={lineValues[item.id] ?? item.quantity}
@@ -282,12 +298,12 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
             </div>)}
           {record.status === 'DRAFT' && <p className="csm-muted">Giá bán được chốt lại theo giá sản phẩm hiện hành khi xác nhận.</p>}
         </div>
-        <RefundPanel orderId={record.id} permissions={permissions} refreshKey={reload} />
-        <PaymentPanel orderId={record.id} permissions={permissions} client={paymentsApi} refreshKey={reload} />
+        <section id="sales-refunds"><RefundPanel orderId={record.id} permissions={permissions} refreshKey={reload} /></section>
+        <section id="sales-payment"><PaymentPanel orderId={record.id} permissions={permissions} client={paymentsApi} refreshKey={reload} /></section>
         {record.status === 'COMPLETED' && permissions.includes('RETURN_READ')
-          && <SalesReturnsPanel order={record} permissions={permissions} client={returnsApi}
-            onTransition={() => setReload(value => value + 1)} />}
-        {record.status === 'DRAFT' && actionAllowed('update') && <Button variant="secondary" onClick={() => {
+          && <section id="sales-returns"><p>Trả hàng cần đơn hoàn tất, đã thu đủ và còn hạn 7 ngày theo giờ Việt Nam. Chỉ Manager xác nhận.</p><SalesReturnsPanel order={record} permissions={permissions} client={returnsApi}
+            onTransition={() => setReload(value => value + 1)} /></section>}
+        <div className="sales-sticky-actions">{record.status === 'DRAFT' && actionAllowed('update') && <Button variant="secondary" onClick={() => {
           setFailure(null); setValues({ ...emptyForm, customerId: record.customerId ?? '', notes: record.notes ?? '' })
           setDialog({ action: 'edit' })
         }}>Sửa thông tin đơn</Button>}
@@ -300,21 +316,19 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
           disabled={saving}>Ghi nhận bàn giao</Button>}
         {['DRAFT', 'CONFIRMED'].includes(record.status) && actionAllowed('cancel') && <Button variant="secondary"
           disabled={saving} onClick={beginCancel}>Hủy đơn bán</Button>}
-        <Button data-initial-focus variant="ghost" onClick={close}>Đóng</Button>
+        <Button data-initial-focus variant="ghost" onClick={close}>Đóng</Button></div>
       </>}
       {dialog.action === 'add-item' && <form onSubmit={submit}>
         <fieldset disabled={saving}>
-          <label className="csm-field">Sản phẩm<select required value={values.productId}
-            onChange={event => setValues({ ...values, productId: event.target.value })}>
-            <option value="">Chọn sản phẩm</option>{products.map(item =>
-              <option key={item.id} value={item.id}>{item.sku} — {item.name}</option>)}
-          </select></label>
+          <SearchSelect label="Sản phẩm" value={values.productId} selectedLabel={chosenProduct?.name} client={productsApi} labelFor={x=>`${x.sku} — ${x.name}`} onChange={productId=>setValues({...values,productId})} onSelect={setChosenProduct}/>
           <TextInput label="Số lượng" name="quantity" inputMode="numeric" value={values.quantity}
             onChange={event => setValues({ ...values, quantity: event.target.value })} />
         </fieldset>
         <footer><Button variant="secondary" disabled={saving} onClick={() => setDialog({ action: 'detail' })}>Quay lại</Button>
           <Button type="submit" loading={saving} disabled={!values.productId}>Thêm dòng</Button></footer>
       </form>}
-    </CategoryDialog>}
+    </SalesWorkspace>}
   </section>
 }
+
+function SalesWorkspace({ title, onClose, busy, children }) { return <section className="sales-workspace" aria-label={title} aria-busy={busy}><header><h2>{title}</h2><Button variant="secondary" disabled={busy} onClick={onClose}>Về danh sách đơn</Button></header>{children}</section> }

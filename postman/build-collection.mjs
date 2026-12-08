@@ -39,8 +39,10 @@ login('admin')
 request('Admin identity', 'GET', '/api/v1/auth/me')
 request('Admin Staff list', 'GET', '/api/v1/employees', 200, undefined, page)
 request('Create separate Sales actor through Staff API', 'POST', '/api/v1/employees', 201,
-  { username: '{{otherSalesUsername}}', fullName: 'API separate Sales', password: '{{testPassword}}', roles: ['SALES_STAFF'] }, save('id', 'otherActorId'))
-request('Edit Staff', 'PUT', '/api/v1/employees/{{otherActorId}}', 200, { fullName: 'API updated Sales' }, eq('fullName', 'API updated Sales'))
+  { username: '{{otherSalesUsername}}', fullName: 'API separate Sales', password: '{{testPassword}}', roles: ['SALES_STAFF'], email: '{{otherSalesUsername}}@api.example.invalid', phone: '0900000000' }, save('id', 'otherActorId'))
+request('Edit Staff', 'PUT', '/api/v1/employees/{{otherActorId}}', 200,
+  { fullName: 'API updated Sales', email: '{{otherSalesUsername}}@api.example.invalid', phone: '0900000000' },
+  eq('fullName', 'API updated Sales') + `pm.test('Staff email preserved',()=>pm.expect(j.email).to.eql(pm.variables.replaceIn('{{otherSalesUsername}}@api.example.invalid')));` + eq('phone', '0900000000'))
 request('Lock Staff', 'POST', '/api/v1/employees/{{otherActorId}}/lock', 200, undefined, eq('active', false))
 request('Unlock Staff', 'POST', '/api/v1/employees/{{otherActorId}}/unlock', 200, undefined, eq('active', true))
 request('Admin Sales denied', 'GET', '/api/v1/sales-orders', 403)

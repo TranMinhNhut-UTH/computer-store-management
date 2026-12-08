@@ -41,7 +41,7 @@ public class SupplierService {
     }
 
     public SupplierPageResponse list(String q, Boolean active, int page, int size) {
-        var actions = permissions.availableActions(SUPPLIER_READ, SUPPLIER_CREATE, SUPPLIER_UPDATE, SUPPLIER_DEACTIVATE);
+        var actions = permissions.availableActions(SUPPLIER_READ, SUPPLIER_CREATE, SUPPLIER_UPDATE, SUPPLIER_DEACTIVATE, SUPPLIER_REACTIVATE);
         var pagination = ListPagination.request(page, size, "name", SupplierService::invalid);
         var query = text(q, 200);
         var pattern = query == null ? null : "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
@@ -76,6 +76,17 @@ public class SupplierService {
         var supplier = locked(id);
         rejectDuplicate(values.code(), supplier.getId());
         applyInformation(supplier, values);
+        supplier.setUpdatedAt(time.now());
+        return response(save(supplier));
+    }
+
+    @Transactional
+    public SupplierResponse reactivate(String id) {
+        permissions.requirePermissionForRole(com.computerstore.computer_store_backend.identity.authorization.PermissionCode.SUPPLIER_REACTIVATE,
+                com.computerstore.computer_store_backend.identity.authorization.EmployeeRole.MANAGER);
+        var supplier = locked(id);
+        if (Boolean.TRUE.equals(supplier.getActive())) throw conflict("The record is already active.");
+        supplier.setActive(true);
         supplier.setUpdatedAt(time.now());
         return response(save(supplier));
     }

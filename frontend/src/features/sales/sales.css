@@ -13,3 +13,11 @@
 .sales-return-list { display: grid; gap: var(--csm-space-2); margin: 0; padding: 0; list-style: none; }
 .sales-return-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--csm-space-2); }
 .sales-return-confirm { display: grid; justify-items: start; gap: var(--csm-space-2); }
+
+.sales-workspace { width: 100%; min-width: 0; padding: var(--csm-space-4); border: 1px solid var(--csm-border); border-radius: var(--csm-radius-control); background: var(--csm-surface); }
+.sales-workspace header, .sales-section-nav, .sales-workflow, .sales-sticky-actions { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; }
+.sales-workspace header { justify-content: space-between; }
+.sales-workspace dl { overflow-wrap: anywhere; }
+.sales-sticky-actions { position: sticky; bottom: 0; padding: 1rem 0; background: var(--csm-surface); border-top: 1px solid var(--csm-border); }
+.sales-workspace > form { display: grid; gap: 1rem; }
+.sales-workspace [id] { scroll-margin-top: 5rem; }

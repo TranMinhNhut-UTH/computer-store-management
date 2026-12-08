@@ -83,14 +83,24 @@ public class CategoryService {
     }
 
     @Transactional
+    public CategoryResponse reactivate(String id) {
+        permissions.requirePermissionForRole(com.computerstore.computer_store_backend.identity.authorization.PermissionCode.CATEGORY_REACTIVATE,
+                com.computerstore.computer_store_backend.identity.authorization.EmployeeRole.MANAGER);
+        var category = locked(id);
+        if (Boolean.TRUE.equals(category.getActive())) throw conflict("The record is already active.");
+        category.setActive(true);
+        category.setUpdatedAt(time.now());
+        return response(save(category));
+    }
+
+    @Transactional
     public CategoryResponse deactivate(String id) {
         permissions.requirePermission(PermissionCode.CATEGORY_DEACTIVATE.code());
         var category = locked(id);
         if (Boolean.FALSE.equals(category.getActive())) return response(category);
         if (!Boolean.TRUE.equals(category.getActive())) throw conflict("Category state is invalid.");
         if (!categories.findProductReferencesForDeactivation(category.getId(), PageRequest.of(0, 1)).isEmpty()) {
-            // Conservative restriction until the policy for referenced categories is explicitly decided.
-            throw conflict("Category deactivation is unavailable while products reference it.");
+            throw conflict("Category still has active products; deactivate or reassign them first.");
         }
         category.setActive(false);
         category.setUpdatedAt(time.now());

@@ -114,7 +114,7 @@ class CategoryProductReferenceIT {
                 mvc.perform(post("/api/v1/categories/7/deactivate").with(user(MANAGER).roles("MANAGER")).with(csrf()))
                         .andExpect(status().isConflict())
                         .andExpect(jsonPath("$.code").value("BUSINESS_CONFLICT"))
-                        .andExpect(jsonPath("$.detail").value("Category deactivation is unavailable while products reference it."));
+                        .andExpect(jsonPath("$.detail").value("Category still has active products; deactivate or reassign them first."));
                 verify(context.getBean(RoleResolutionService.class)).resolveCurrent();
             }
 

@@ -1,3 +1,5 @@
+import { DocumentCode } from '../../components/ui/DocumentCode.jsx'
+import { formatVnd } from '../../format/display.js'
 import { useEffect, useState } from 'react'
 import { refundClient } from '../../api/refunds.js'
 import { paymentMethods } from '../../api/payments.js'
@@ -23,8 +25,8 @@ function RefundHistory({ orderId, returnId = null, client = refundClient, refres
     {state.error && <p role="alert">{state.error.status === 403 ? 'Không có quyền xem hoàn tiền của chứng từ này.' : 'Không tải được hoàn tiền.'} <Button variant="secondary" onClick={() => setRetry(x => x + 1)}>Thử lại</Button></p>}
     {state.data && (state.data.items.length ? <>
       <div className="category-table-region" role="region" tabIndex={0} aria-label="Bảng hoàn tiền"><table className="category-table"><thead><tr>{['Mã hoàn / chứng từ', 'Số tiền', 'Phương thức', 'Thời điểm'].map(x => <th key={x} scope="col">{x}</th>)}</tr></thead>
-        <tbody>{state.data.items.map(item => <tr key={item.refundNo}><th scope="row">{item.refundNo}<br /><small>{item.orderNo} / {item.paymentNo}{item.returnNo ? ` / ${item.returnNo}` : ''}</small></th>
-          <td>{BigInt(item.amount).toLocaleString('vi-VN')} ₫</td><td>{paymentMethods[item.method]}</td><td>{formatVietnameseDate(item.refundedAt, { withTime: true })}</td></tr>)}</tbody></table></div>
+        <tbody>{state.data.items.map(item => <tr key={item.refundNo}><th scope="row"><DocumentCode value={item.refundNo}/><br /><small>{item.orderNo} / {item.paymentNo}{item.returnNo ? ` / ${item.returnNo}` : ''}</small></th>
+          <td>{formatVnd(item.amount)}</td><td>{paymentMethods[item.method]}</td><td>{formatVietnameseDate(item.refundedAt, { withTime: true })}</td></tr>)}</tbody></table></div>
       <RecordPagination result={state.data} noun="khoản hoàn" onPage={setPage} />
     </> : <p>Chưa có khoản hoàn tiền trong phạm vi được phép xem.</p>)}
   </section>

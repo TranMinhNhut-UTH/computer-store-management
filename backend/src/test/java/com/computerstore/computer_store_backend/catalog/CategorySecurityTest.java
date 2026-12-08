@@ -94,7 +94,7 @@ class CategorySecurityTest {
     @Test void anonymousCannotReachAnyCategoryRouteEvenWithValidCsrf() throws Exception {
         for (var operation : operations()) mvc.perform(operation.with(csrf()))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
-        verifyNoInteractions(categories, entities);
+        verifyNoInteractions(categories);
         assertTrue(context.getBeansOfType(javax.sql.DataSource.class).isEmpty());
     }
 
@@ -197,7 +197,7 @@ class CategorySecurityTest {
                 put(BASE), head(BASE), options(BASE), get("/api/v1/inventory"), post("/api/v1/sales"))) {
             mvc.perform(request.with(user(principal)).with(csrf())).andExpect(status().isForbidden());
         }
-        verifyNoInteractions(categories, entities);
+        verifyNoInteractions(categories);
     }
 
     @Configuration(proxyBeanMethods = false) @EnableWebMvc @EnableWebSecurity

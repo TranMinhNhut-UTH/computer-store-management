@@ -1,3 +1,4 @@
+import { SuccessNotice } from './components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, authClient } from './api/auth.js'
 import { observeSessionRejection } from './api/client.js'
@@ -176,7 +177,7 @@ export default function App() {
           <p className="form-description">{user ? 'Phiên đăng nhập của bạn đang hoạt động.' : 'Sử dụng tài khoản nhân viên để tiếp tục.'}</p>
           {busy === 'checking' && <LoadingState label="Đang kiểm tra phiên đăng nhập…" />}
           {error && <div id="auth-error" className="message message-error" role="alert">{error}</div>}
-          {notice && <p className="message message-success" role="status">{notice}</p>}
+          {notice && <SuccessNotice>{notice}</SuccessNotice>}
           {!initialized && !busy ? (
             <button className="primary-button" type="button" onClick={() => loadSession()}>Thử kết nối lại<ArrowIcon /></button>
           ) : (
