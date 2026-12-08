@@ -1,5 +1,4 @@
 import com.computerstore.computer_store_backend.operations.uat.v1.V21__uat_lifecycle_permissions;
-import com.computerstore.computer_store_backend.operations.uat.v1.V21__uat_lifecycle_permissions;
 import com.computerstore.computer_store_backend.operations.finalpolicy.v1.V20__final_v1_permissions;
 import com.computerstore.computer_store_backend.operations.runtime.v1.V19__reconcile_foundational_permissions;
 import com.mysql.cj.jdbc.MysqlDataSource;
@@ -37,7 +36,7 @@ class CiDatabase {
         check(flyway.migrate().migrationsExecuted==11);
         flyway.validate();
         check(Arrays.stream(flyway.info().applied()).map(m->m.getVersion().getVersion()).toList()
-                .equals(List.of("1","12","13","14","15","16","17","18","19","20","21","21")));
+                .equals(List.of("1","12","13","14","15","16","17","18","19","20","21")));
         String password=random(), appPassword=random();
         try(var c=source.getConnection()) {
             DemoDatabase.seed(c,new BCryptPasswordEncoder().encode(password));

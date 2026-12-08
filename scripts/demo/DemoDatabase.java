@@ -1,5 +1,4 @@
 import com.computerstore.computer_store_backend.operations.uat.v1.V21__uat_lifecycle_permissions;
-import com.computerstore.computer_store_backend.operations.uat.v1.V21__uat_lifecycle_permissions;
 import com.computerstore.computer_store_backend.operations.finalpolicy.v1.V20__final_v1_permissions;
 import com.computerstore.computer_store_backend.operations.runtime.v1.V19__reconcile_foundational_permissions;
 import com.mysql.cj.jdbc.MysqlDataSource;
@@ -42,7 +41,6 @@ class DemoDatabase {
         var expected = new java.util.HashSet<>(RELEASE_GRANTS);
         expected.addAll(V19__reconcile_foundational_permissions.PAIRS);
         expected.addAll(V20__final_v1_permissions.PAIRS);
-        expected.addAll(V21__uat_lifecycle_permissions.PAIRS);
         expected.addAll(V21__uat_lifecycle_permissions.PAIRS);
         for (String row : REFERENCE_GRANTS) {
             String[] parts = row.split(":");
