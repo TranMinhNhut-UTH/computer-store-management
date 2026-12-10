@@ -245,15 +245,15 @@ export function StaffPage({ client = staffClient, currentUserId }) {
               {field('confirmPassword', 'Xác nhận mật khẩu', { required: true, type: showPassword ? 'text' : 'password', autoComplete: 'new-password' })}
               <Button variant="secondary" onClick={() => setShowPassword(v => !v)}>{showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}</Button></>}
             {roleForm && <fieldset className="staff-roles" aria-describedby={fields.roles ? 'staff-roles-error' : undefined}>
-              <legend>Vai trò</legend>
+              <legend>Vai trò (chọn một)</legend>
               {staffRoles.map((role, index) => <label key={role}>
-                <input type="radio" name="roles" value={role} checked={values.roles.includes(role)}
+                <input className="staff-role-option-input" type="radio" name="roles" value={role} checked={values.roles.includes(role)}
                   disabled={selfAdmin && role !== 'ADMIN'} data-initial-focus={action === 'roles' && index === (selfAdmin ? 1 : 0) || undefined}
                   onChange={event => {
                     setValues({ ...values, roles: [role] })
                     setFields(previous => ({ ...previous, roles: undefined }))
                   }} />
-                {roleLabels[role]}
+                <span>{roleLabels[role]}</span>
               </label>)}
               {fields.roles && <p id="staff-roles-error" className="csm-field-error">{fields.roles}</p>}
             </fieldset>}

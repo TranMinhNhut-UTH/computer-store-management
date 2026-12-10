@@ -9,6 +9,7 @@ public class DashboardService {
  private final JdbcTemplate db;private final PermissionPolicy policy;
  public DashboardService(JdbcTemplate db,PermissionPolicy policy){this.db=db;this.policy=policy;}
  public record Debt(String outstandingAmount){}
+ public record Count(long totalElements){}
  public Debt debt(){
   var actor=policy.requirePermission(PermissionCode.PAYMENT_READ.code());policy.requireSalesDocumentScope(PermissionCode.PAYMENT_READ.code(),actor.userId());
   boolean manager=policy.hasRole(PermissionCode.PAYMENT_READ,EmployeeRole.MANAGER);
@@ -24,4 +25,6 @@ public class DashboardService {
  }
  public record Pending(long totalElements){}
  public Pending adjustments(){policy.requirePermissionForRole(PermissionCode.ADJUSTMENT_READ,EmployeeRole.MANAGER);return new Pending(db.queryForObject("SELECT COUNT(*) FROM inventory_adjustment WHERE status='PENDING'",Long.class));}
+ public Count openStocktakes(){policy.requirePermission(PermissionCode.STOCKTAKE_READ.code());return new Count(db.queryForObject("SELECT COUNT(*) FROM stocktake WHERE status='IN_PROGRESS'",Long.class));}
+ public Count myAdjustments(){var actor=policy.requirePermission(PermissionCode.ADJUSTMENT_READ.code());return new Count(db.queryForObject("SELECT COUNT(*) FROM inventory_adjustment WHERE proposed_by=?",Long.class,actor.userId()));}
 }

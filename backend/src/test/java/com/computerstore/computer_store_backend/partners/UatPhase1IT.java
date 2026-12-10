@@ -79,6 +79,11 @@ class UatPhase1IT {
     StaffManagementIT.expect(200,m.read("/api/v1/returns?status=DRAFT"));StaffManagementIT.expect(403,sessions.get("warehouse").read("/api/v1/returns"));
     assertEquals("0",StaffManagementIT.expect(200,s.read("/api/v1/dashboard/debt")).get("outstandingAmount").asString());
     StaffManagementIT.expect(403,admin.read("/api/v1/dashboard/debt"));StaffManagementIT.expect(200,m.read("/api/v1/dashboard/pending-adjustments"));
+    var warehouse=sessions.get("warehouse");
+    assertEquals(0,StaffManagementIT.expect(200,warehouse.read("/api/v1/dashboard/open-stocktakes")).get("totalElements").asInt());
+    assertEquals(0,StaffManagementIT.expect(200,warehouse.read("/api/v1/dashboard/my-adjustments")).get("totalElements").asInt());
+    StaffManagementIT.expect(403,admin.read("/api/v1/dashboard/open-stocktakes"));
+    StaffManagementIT.expect(403,admin.read("/api/v1/dashboard/my-adjustments"));
    }
   }
  }

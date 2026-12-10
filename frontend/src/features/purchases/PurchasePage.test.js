@@ -92,9 +92,11 @@ test('Manager can read purchase list and detail but has no draft mutation action
   }
   await render(['PURCHASE_READ'])
   assert.match(container.querySelector('tbody').textContent, /PUR-ABC123/)
+  assert.match(container.querySelector('tbody').textContent, /0\s*₫/)
   assert.equal(button('Tạo phiếu nhập'), undefined)
   await click(button('Chi tiết'))
   assert.match(container.querySelector('dialog').textContent, /Supplier Four/)
+  assert.match(container.querySelector('dialog').textContent, /0\s*₫/)
   assert.equal(button('Thêm dòng hàng'), undefined)
   assert.equal(button('Xác nhận nhập kho'), undefined)
   assert.equal(button('Hủy phiếu'), undefined)
@@ -124,6 +126,7 @@ test('Warehouse creates a draft, adds a line, and confirms it through server-aut
   assert.deepEqual(calls.find(([kind]) => kind === 'addItem'), [
     'addItem', draft.id, { productId: product.id, quantity: '3', unitCost: '100' },
   ])
+  assert.match(container.querySelector('dialog').textContent, /300\s*₫/)
   await click(button('Xác nhận nhập kho'))
   assert.ok(calls.some(([kind, id]) => kind === 'confirm' && id === draft.id))
   assert.match(container.querySelector('dialog').textContent, /Đã xác nhận/)

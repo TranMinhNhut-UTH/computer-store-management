@@ -21,6 +21,14 @@ test('Search selector reaches pages after the first 100 without preloading all r
 test('Dashboard only requests authorized aggregate/metadata APIs',async()=>{
  const calls=[];const blocked=async()=>{throw new Error('Forbidden endpoint')};const clients={staff:{list:blocked},directory:{read:blocked},reports:{getOverview:blocked,getInventory:blocked,getRevenue:blocked},inventory:{getBalances:blocked},sales:{async list(q){calls.push(q);return {...page,totalElements:q.status==='COMPLETED'?24:2}}},async request(url){assert.equal(url,'/api/v1/dashboard/debt');return {outstandingAmount:'9007199254740993'}}};await render(Dashboard,{permissions:['SALE_READ','PAYMENT_READ'],clients});assert.equal(calls.length,4);assert.ok(calls.every(q=>q.size===1));assert.match(container.textContent,/24/);assert.match(container.textContent,/9\.007\.199\.254\.740\.993/)
 })
+test('Warehouse dashboard shows stocktake and own adjustment counts',async()=>{
+ const calls=[];const clients={async request(url){calls.push(url);return {totalElements:url.endsWith('open-stocktakes')?3:2}}}
+ await render(Dashboard,{permissions:['PURCHASE_READ','STOCKTAKE_READ','ADJUSTMENT_READ'],clients})
+ assert.deepEqual(calls,['/api/v1/dashboard/open-stocktakes','/api/v1/dashboard/my-adjustments'])
+ assert.match(container.textContent,/Kiểm kê đang mở\s*3/)
+ assert.match(container.textContent,/Adjustment của tôi\s*2/)
+ assert.equal([...container.querySelectorAll('button')].filter(node=>node.textContent==='Mở danh sách').length,2)
+})
 test('Reactivate requires server capability and explicit confirmation',async()=>{
  let writes=0;const record={id:'4',active:false,code:'TEST'};const client={async reactivate(id){assert.equal(id,'4');writes++}};await render(ReactivateAction,{record,allowed:false,client,onDone(){}});assert.equal(container.textContent,'');await render(ReactivateAction,{record,allowed:true,client,onDone(){}});await click(button('Sử dụng lại'));assert.equal(writes,0);await click(button('Xác nhận sử dụng lại'));assert.equal(writes,1)
 })

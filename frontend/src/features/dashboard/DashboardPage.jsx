@@ -1,27 +1,252 @@
 import { createApiTransport } from '../../api/client.js'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { staffClient } from '../../api/staff.js'
 import { directoryClient } from '../../api/directory.js'
 import { salesClient } from '../../api/sales.js'
+import { purchaseClient } from '../../api/purchases.js'
 import { reportsClient } from '../../api/reports.js'
 import { inventoryClient } from '../../api/inventory.js'
 import { Card } from '../../components/ui/Card.jsx'
 import { Button } from '../../components/ui/Button.jsx'
+import { LoadingState } from '../../components/ui/LoadingState.jsx'
+import { EmptyState } from '../../components/ui/EmptyState.jsx'
 import { formatVnd, formatQuantity } from '../../format/display.js'
-const defaultClients={staff:staffClient,directory:directoryClient,sales:salesClient,reports:reportsClient,inventory:inventoryClient,request:(...args)=>createApiTransport()(...args)}
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
-export function DashboardPage({permissions=[],overviewAccess,clients=defaultClients}){
- const [state,setState]=useState(null);const [attempt,retry]=useState(0)
- useEffect(()=>{const c=new AbortController();const options={signal:c.signal};const tasks=[];const add=(label,work,read)=>tasks.push(work.then(x=>[label,read(x)]));setState(null)
- if(permissions.includes('EMPLOYEE_READ')){add('Nhân viên hoạt động',clients.staff.list({active:'true'},options),x=>String(x.totalElements));add('Nhân viên đã khóa',clients.staff.list({active:'false'},options),x=>String(x.totalElements))}
- if(permissions.includes('ROLE_READ')&&permissions.includes('PERMISSION_READ'))add('Phân bố vai trò',clients.directory.read(options),x=>x.roles.map(r=>`${r.code}: ${r.memberCount??'chưa có thống kê'}`).join(' · '))
- if(overviewAccess===true){add('Sản phẩm / Khách hàng',clients.reports.getOverview(options),x=>`${x.products.total} / ${x.customers.total}`);add('SKU tồn thấp',clients.reports.getInventory({size:1},options),x=>String(x.summary.lowStockSkus))}
- if(permissions.includes('REPORT_REVENUE_READ')&&permissions.includes('REPORT_SALES_READ'))add('Doanh thu ròng hôm nay',clients.reports.getRevenue({fromDate:today(),toDate:today(),size:1},options),x=>formatVnd(x.summary.netRevenue))
- if(permissions.includes('PAYMENT_READ'))add('Còn phải thu',clients.request('/api/v1/dashboard/debt',options),x=>formatVnd(x.outstandingAmount))
- if(permissions.includes('ADJUSTMENT_APPROVE')&&permissions.includes('ADJUSTMENT_READ'))add('Điều chỉnh chờ duyệt',clients.request('/api/v1/dashboard/pending-adjustments',options),x=>String(x.totalElements))
- if(permissions.includes('SALE_READ'))for(const status of ['DRAFT','CONFIRMED','COMPLETED','CANCELLED'])add({DRAFT:'Đơn nháp',CONFIRMED:'Đơn đã xác nhận',COMPLETED:'Đơn hoàn tất',CANCELLED:'Đơn đã hủy'}[status],clients.sales.list({status,size:1},options),x=>String(x.totalElements))
- if(permissions.includes('INVENTORY_READ'))add('SKU trong kho',clients.inventory.getBalances({size:1},options),x=>String(x.totalElements))
- Promise.allSettled(tasks).then(rows=>{if(!c.signal.aborted)setState(rows.map((r,i)=>r.status==='fulfilled'?r.value:[`Mục ${i+1}`,'Không tải được dữ liệu']))});return()=>c.abort()
- },[permissions,overviewAccess,attempt,clients])
- return <section><h1 id="page-title">Tổng quan</h1><p>Số liệu trong phạm vi quyền của bạn; đơn bán được server lọc theo người lập.</p>{!state?<p role="status">Đang tải tổng quan…</p>:<div className="dashboard-cards">{state.map(([label,value])=><Card key={label}><h2>{label}</h2><p>{value}</p></Card>)}{!state.length&&<p>Tài khoản chưa có quyền xem các dữ liệu tổng quan hiện tại.</p>}</div>}<Button variant="secondary" onClick={()=>retry(v=>v+1)}>Làm mới tổng quan</Button></section>
+import { navigateTo } from '../../app/navigation.js'
+import './dashboard.css'
+
+const defaultClients = {
+  staff: staffClient,
+  directory: directoryClient,
+  sales: salesClient,
+  purchase: purchaseClient,
+  reports: reportsClient,
+  inventory: inventoryClient,
+  request: (...args) => createApiTransport()(...args),
+}
+const today = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date())
+const statusLabels = {
+  DRAFT: 'Đơn nháp',
+  CONFIRMED: 'Đơn đã xác nhận',
+  COMPLETED: 'Đơn hoàn tất',
+  CANCELLED: 'Đơn đã hủy',
+}
+
+function dashboardFor(permissions) {
+  if (permissions.includes('EMPLOYEE_READ')) return {
+    key: 'admin', roleLabel: 'Quản trị viên', title: 'Quản lý nhân sự',
+    description: 'Theo dõi tài khoản nhân viên và truy cập nhanh vào quản lý nhân sự.',
+  }
+  if (permissions.includes('REPORT_REVENUE_READ')) return {
+    key: 'manager', roleLabel: 'Quản lý cửa hàng', title: 'Tổng quan quản lý',
+    description: 'Các số liệu vận hành cần chú ý trong ngày.',
+  }
+  if (permissions.includes('SALE_READ')) return {
+    key: 'sales', roleLabel: 'Nhân viên bán hàng', title: 'Không gian bán hàng',
+    description: 'Theo dõi đơn bán và các khoản cần xử lý trong phạm vi của bạn.',
+  }
+  if (permissions.includes('PURCHASE_READ')) return {
+    key: 'warehouse', roleLabel: 'Nhân viên kho', title: 'Không gian kho',
+    description: 'Truy cập nhanh các công việc nhập hàng, tồn kho và kiểm kê.',
+  }
+  return {
+    key: 'general', roleLabel: 'Tài khoản nội bộ', title: 'Tổng quan',
+    description: 'Các số liệu được hiển thị theo quyền của tài khoản.',
+  }
+}
+
+function quickLinksFor(permissions) {
+  const links = []
+  if (permissions.includes('SALE_READ') || permissions.includes('SALE_CREATE')) {
+    links.push({ target: 'sales', label: 'Quản lý đơn bán' })
+  }
+  if (permissions.includes('PURCHASE_READ') || permissions.includes('PURCHASE_CREATE')) {
+    links.push({ target: 'purchases', label: 'Phiếu nhập hàng' })
+  }
+  if (permissions.includes('INVENTORY_READ')) {
+    links.push({ target: 'inventory', label: 'Kho & Sổ cái' })
+  }
+  if (permissions.includes('STOCKTAKE_READ') || permissions.includes('STOCKTAKE_CREATE')) {
+    links.push({ target: 'stocktake', label: 'Kiểm kê tồn kho' })
+  }
+  if (permissions.includes('ADJUSTMENT_READ') || permissions.includes('ADJUSTMENT_APPROVE')) {
+    links.push({ target: 'adjustments', label: 'Điều chỉnh tồn kho' })
+  }
+  if (permissions.includes('PRODUCT_READ')) {
+    links.push({ target: 'products', label: 'Sản phẩm' })
+  }
+  if (permissions.includes('CUSTOMER_READ')) {
+    links.push({ target: 'customers', label: 'Khách hàng' })
+  }
+  if (permissions.includes('REPORT_REVENUE_READ') || permissions.includes('REPORT_SALES_READ')) {
+    links.push({ target: 'reports', label: 'Báo cáo' })
+  }
+  if (permissions.includes('EMPLOYEE_READ')) {
+    links.push({ target: 'employees', label: 'Quản lý nhân viên' })
+  }
+  return links
+}
+
+function visibleMetrics(role, metrics) {
+  if (role === 'admin') {
+    return metrics.filter(([label]) => label === 'Nhân viên hoạt động' || label === 'Nhân viên đã khóa')
+  }
+  if (role === 'manager') {
+    const pending = metrics.filter(([label]) => label === 'Đơn nháp' || label === 'Đơn đã xác nhận')
+    const pendingCount = pending.reduce((total, [, value]) => {
+      try { return total + BigInt(value) } catch { return total }
+    }, 0n)
+    return [
+      ...metrics.filter(([label]) => label === 'Doanh thu ròng hôm nay'
+        || label === 'SKU tồn thấp' || label === 'Điều chỉnh chờ duyệt'),
+      ...(pending.length ? [['Đơn chờ xử lý', formatQuantity(pendingCount), 'Đơn nháp và đã xác nhận']] : []),
+    ]
+  }
+  if (role === 'sales') {
+    return metrics.filter(([label]) => Object.values(statusLabels).includes(label)
+      || label === 'Còn phải thu' || label === 'Return chờ xác nhận')
+  }
+  if (role === 'warehouse') return [
+    ...metrics.filter(([label]) => label === 'SKU hết hàng' || label === 'Purchase chờ xác nhận'),
+    ...metrics.filter(([label]) => label === 'Kiểm kê đang mở' || label === 'Adjustment của tôi'),
+  ]
+  return metrics
+}
+
+export function DashboardPage({ permissions = [], overviewAccess, clients = defaultClients }) {
+  const profile = useMemo(() => dashboardFor(permissions), [permissions])
+  const quickLinks = useMemo(() => quickLinksFor(permissions), [permissions])
+  const [state, setState] = useState(null)
+  const [attempt, retry] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const options = { signal: controller.signal }
+    const tasks = []
+    const add = (label, work, read, detail, destination) =>
+      tasks.push(Promise.resolve(work).then(value => [label, read(value), detail, destination])
+        .catch(() => [label, 'Không tải được', detail, destination]))
+    setState(null)
+
+    if (permissions.includes('EMPLOYEE_READ')) {
+      add('Nhân viên hoạt động', clients.staff.list({ active: 'true' }, options),
+        value => formatQuantity(value.totalElements), 'Tài khoản đang hoạt động')
+      add('Nhân viên đã khóa', clients.staff.list({ active: 'false' }, options),
+        value => formatQuantity(value.totalElements), 'Tài khoản bị khóa')
+    }
+    if (permissions.includes('ROLE_READ') && permissions.includes('PERMISSION_READ')) {
+      add('Phân bố vai trò', clients.directory.read(options),
+        value => value.roles.map(role => `${role.code}: ${role.memberCount ?? '—'}`).join(' · '),
+        'Số nhân viên theo vai trò')
+    }
+    if (overviewAccess === true) {
+      add('Sản phẩm / Khách hàng', clients.reports.getOverview(options),
+        value => `${formatQuantity(value.products.total)} / ${formatQuantity(value.customers.total)}`,
+        'Tổng số sản phẩm / khách hàng')
+      add('SKU tồn thấp', clients.reports.getInventory({ size: 1 }, options),
+        value => formatQuantity(value.summary.lowStockSkus), 'SKU dưới hoặc bằng mức tồn tối thiểu')
+    }
+    if (permissions.includes('REPORT_REVENUE_READ') && permissions.includes('REPORT_SALES_READ')) {
+      add('Doanh thu ròng hôm nay',
+        clients.reports.getRevenue({ fromDate: today(), toDate: today(), size: 1 }, options),
+        value => formatVnd(value.summary.netRevenue), 'Theo ngày Việt Nam')
+    }
+    if (permissions.includes('PAYMENT_READ')) {
+      add('Còn phải thu', clients.request('/api/v1/dashboard/debt', options),
+        value => formatVnd(value.outstandingAmount), 'Số dư các đơn trong phạm vi của bạn')
+    }
+    if (permissions.includes('ADJUSTMENT_APPROVE') && permissions.includes('ADJUSTMENT_READ')) {
+      add('Điều chỉnh chờ duyệt', clients.request('/api/v1/dashboard/pending-adjustments', options),
+        value => formatQuantity(value.totalElements), 'Đề xuất đang chờ quyết định')
+    }
+    if (permissions.includes('SALE_READ')) {
+      for (const status of Object.keys(statusLabels)) {
+        add(statusLabels[status], clients.sales.list({ status, size: 1 }, options),
+          value => formatQuantity(value.totalElements), 'Đơn bán trong phạm vi được cấp')
+      }
+    }
+    if (permissions.includes('RETURN_READ')) {
+      add('Return chờ xác nhận', clients.request('/api/v1/returns?status=DRAFT&page=0&size=1', options),
+        value => formatQuantity(value.totalElements), 'Phiếu nháp chờ Manager xác nhận')
+    }
+    if (permissions.includes('INVENTORY_READ')) {
+      const warehouse = permissions.includes('PURCHASE_CREATE')
+      add(warehouse ? 'SKU hết hàng' : 'SKU trong kho',
+        clients.inventory.getBalances({ filter: warehouse ? 'OUT' : 'ALL', size: 1 }, options),
+        value => formatQuantity(value.totalElements),
+        warehouse ? 'Sản phẩm hiện có số lượng bằng không' : 'Tổng SKU đang được quản lý')
+    }
+    if (permissions.includes('PURCHASE_CREATE')) {
+      add('Purchase chờ xác nhận', clients.purchase.list({ status: 'DRAFT', size: 1 }, options),
+        value => formatQuantity(value.totalElements), 'Phiếu nhập đang ở trạng thái nháp')
+    }
+    if (permissions.includes('STOCKTAKE_READ')) {
+      add('Kiểm kê đang mở', clients.request('/api/v1/dashboard/open-stocktakes', options),
+        value => formatQuantity(value.totalElements), 'Phiếu đang ở trạng thái kiểm kê', 'stocktake')
+    }
+    if (permissions.includes('ADJUSTMENT_READ')) {
+      add('Adjustment của tôi', clients.request('/api/v1/dashboard/my-adjustments', options),
+        value => formatQuantity(value.totalElements), 'Đề xuất điều chỉnh bạn đã tạo', 'adjustments')
+    }
+
+    Promise.all(tasks).then(rows => {
+      if (!controller.signal.aborted) setState(rows)
+    })
+    return () => controller.abort()
+  }, [clients, permissions, overviewAccess, attempt])
+
+  const metrics = state ? visibleMetrics(profile.key, state) : null
+  return <section className={`dashboard dashboard--${profile.key}`}>
+    <header className="dashboard-heading">
+      <div>
+        <div className="dashboard-eyebrow-row">
+          <p className="dashboard-eyebrow">COMPUTER STORE · WORKSPACE</p>
+          <span className="dashboard-role-pill">{profile.roleLabel}</span>
+        </div>
+        <h1 id="page-title">{profile.title}</h1>
+        <p>{profile.description}</p>
+      </div>
+      <div className="dashboard-heading-actions">
+        {profile.key === 'admin' && <Button variant="primary" onClick={() => navigateTo('employees')}>
+          Quản lý nhân viên
+        </Button>}
+        <Button variant="secondary" loading={!metrics} onClick={() => retry(value => value + 1)}>Làm mới</Button>
+      </div>
+    </header>
+
+    {!metrics ? <Card className="dashboard-loading"><LoadingState label="Đang tải số liệu…" /></Card>
+      : metrics.length === 0 ? <Card className="dashboard-empty">
+        <EmptyState
+          title="Chưa có số liệu tổng quan"
+          description="Tài khoản chưa có quyền xem các dữ liệu tổng quan hiện tại."
+        />
+      </Card>
+        : <div className="dashboard-grid">
+          {metrics.map(([label, value, detail, destination]) => <Card
+            className={`dashboard-metric${destination ? ' dashboard-shortcut' : ''}${value === 'Không tải được' ? ' dashboard-metric--failed' : ''}`}
+            key={label}>
+            <p className="dashboard-metric-label">{label}</p>
+            <p className="dashboard-metric-value">{value}</p>
+            <p className="dashboard-metric-detail">{detail}</p>
+            {destination && <Button variant="ghost" onClick={() => navigateTo(destination)}>Mở danh sách</Button>}
+          </Card>)}
+        </div>}
+
+    {quickLinks.length > 0 && (
+      <Card className="dashboard-quick-panel">
+        <div className="dashboard-quick-header">
+          <h2>Truy cập nhanh</h2>
+          <p className="csm-muted">Các phân hệ khả dụng theo quyền tài khoản hiện tại.</p>
+        </div>
+        <div className="dashboard-quick-links">
+          {quickLinks.map(link => (
+            <Button key={link.target} variant="secondary" onClick={() => navigateTo(link.target)}>
+              {link.label}
+            </Button>
+          ))}
+        </div>
+      </Card>
+    )}
+  </section>
 }
