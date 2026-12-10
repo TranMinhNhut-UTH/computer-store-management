@@ -5,6 +5,7 @@ import { observeSessionRejection } from './api/client.js'
 import { ThemeToggle } from './theme/ThemeToggle.jsx'
 import { AppLayout } from './app/AppLayout.jsx'
 import { LoadingState } from './components/ui/LoadingState.jsx'
+import { navigateTo } from './app/navigation.js'
 
 function errorMessage(error, action) {
   if (error instanceof ApiError) {
@@ -101,6 +102,7 @@ export default function App() {
         setError('Đã đăng nhập nhưng chưa thể làm mới phiên bảo mật. Vui lòng thử lại trước khi tiếp tục.')
       }
       replaceSession(current)
+      navigateTo('overview', true)
     } catch (failure) {
       replaceSession(null)
       setError(errorMessage(failure, 'login'))

@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 import { createElement, act } from 'react'
 
 // Test-only sessions/fetch and dialog adapter. No real account or HTTP request is used.
-let server, dom, App, ThemeProvider, root, container, authenticated, requests, reportAccess, reportResponse, capabilities, categoryStatus, loginAccepted
+let server, dom, App, ThemeProvider, root, container, authenticated, activeUser, requests, reportAccess, reportResponse, capabilities, categoryStatus, loginAccepted
 let createRoot, passwordStatus, inventoryResponse, balanceResponse, movementResponse
 let productResponse, productStockResponse
 let modules
@@ -37,11 +37,12 @@ before(async () => {
   globalThis.fetch = async (url, options = {}) => {
     requests.push({ url, options })
     if (url.endsWith('/csrf')) return Response.json({ headerName: 'X-CSRF-TOKEN', token: 'test-token' })
-    if (url.endsWith('/me')) return Response.json(authenticated ? { userId: '42', username: 'test-employee' } : { code: 'UNAUTHENTICATED' }, { status: authenticated ? 200 : 401 })
+    if (url.endsWith('/me')) return Response.json(authenticated ? activeUser : { code: 'UNAUTHENTICATED' }, { status: authenticated ? 200 : 401 })
     if (url.endsWith('/login')) {
       if (!loginAccepted) return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 })
       authenticated = true
-      return Response.json({ userId: '42', username: 'test-employee' })
+      activeUser = { userId: '43', username: JSON.parse(options.body).username }
+      return Response.json(activeUser)
     }
     if (url.endsWith('/logout')) { authenticated = false; return new Response(null, { status: 204 }) }
     if (url.endsWith('/change-password')) {
@@ -79,6 +80,7 @@ beforeEach(() => {
   requests = []
   window.history.replaceState(null, '', '/')
   authenticated = false
+  activeUser = { userId: '42', username: 'test-employee' }
   categoryStatus = 403
   loginAccepted = true
   passwordStatus = 204
@@ -176,6 +178,12 @@ test('Account Security works without Staff grants and signs out only after a suc
   assert.equal(document.activeElement.id, 'username')
   assert.equal(window.location.pathname, '/account-security')
   assert.equal(requests.some(request => /\/auth\/(login|logout)$/.test(request.url)), false)
+  await fillPassword('username', 'test-employee')
+  await fillPassword('password', next)
+  await act(async () => container.querySelector('form').dispatchEvent(
+    new window.Event('submit', { bubbles: true, cancelable: true })))
+  assert.equal(window.location.pathname, '/dashboard')
+  assert.ok(container.querySelector('[data-nav-id=overview]'))
   assert.equal(Object.values(localStorage).some(value => value.includes(next) || value.includes(current)), false)
 })
 
@@ -732,7 +740,7 @@ test('staff navigation and deep links respect the server capability and API deni
   assert.match(container.querySelector('.staff-page [role=alert]').textContent, /không có quyền/)
 })
 
-test('a protected 401 returns to sign-in and a fresh login resumes the same route without retrying the request', async () => {
+test('a protected 401 returns to sign-in and successful re-login replaces the route with Dashboard', async () => {
   authenticated = true
   categoryStatus = 401
   window.history.replaceState(null, '', '/categories')
@@ -753,8 +761,50 @@ test('a protected 401 returns to sign-in and a fresh login resumes the same rout
   loginAccepted = true
   categoryStatus = 403
   await submit()
-  assert.equal(window.location.pathname, '/categories')
+  assert.equal(window.location.pathname, '/dashboard')
   assert.ok(container.querySelector('[data-app-shell]'))
-  assert.match(container.querySelector('.category-page [role=alert]').textContent, /Truy cập bị từ chối/)
-  assert.equal(requests.filter(entry => entry.url.startsWith('/api/v1/categories')).length, 2)
+  assert.equal(container.querySelector('[data-nav-id=overview]').getAttribute('aria-current'), 'page')
+  assert.equal(requests.filter(entry => entry.url.startsWith('/api/v1/categories')).length, 1)
+})
+
+test('logging out account A and logging in as account B from a business route opens Dashboard', async () => {
+  authenticated = true
+  activeUser = { userId: '42', username: 'account-a' }
+  window.history.replaceState(null, '', '/sales')
+  await render()
+  assert.equal(container.querySelector('.csm-username').textContent, 'account-a')
+
+  await click(container.querySelector('.csm-topbar-actions button:last-of-type'))
+  assert.equal(window.location.pathname, '/sales')
+  await fillPassword('username', 'account-b')
+  await fillPassword('password', 'test-password')
+  await act(async () => container.querySelector('form').dispatchEvent(
+    new window.Event('submit', { bubbles: true, cancelable: true })))
+
+  assert.equal(window.location.pathname, '/dashboard')
+  assert.equal(container.querySelector('.csm-username').textContent, 'account-b')
+  assert.equal(window.history.state, null)
+})
+
+test('refreshing an authenticated business route preserves that route', async () => {
+  authenticated = true
+  window.history.replaceState(null, '', '/sales')
+  await render()
+
+  assert.equal(window.location.pathname, '/sales')
+  assert.ok(container.querySelector('.sales-page'))
+})
+
+test('failed login from a business route does not navigate', async () => {
+  window.history.replaceState(null, '', '/sales')
+  await render()
+  loginAccepted = false
+  await fillPassword('username', 'invalid-user')
+  await fillPassword('password', 'invalid-password')
+  await act(async () => container.querySelector('form').dispatchEvent(
+    new window.Event('submit', { bubbles: true, cancelable: true })))
+
+  assert.equal(window.location.pathname, '/sales')
+  assert.equal(container.querySelector('[data-app-shell]'), null)
+  assert.ok(container.querySelector('#auth-error'))
 })
