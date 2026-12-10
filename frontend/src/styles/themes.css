@@ -25,7 +25,13 @@
   --csm-card-bg: #FFFFFF;
   --csm-table-bg: #FFFFFF;
   --csm-table-hover: #EFF6FF;
+  --csm-table-header-bg: #F1F5F9;
+  --csm-subtle-bg: #F8FAFC;
   --csm-overlay: rgb(15 23 42 / 48%);
+  --csm-shadow-xs: 0 1px 2px rgb(15 23 42 / 5%);
+  --csm-shadow-sm: 0 1px 3px rgb(15 23 42 / 7%), 0 1px 2px rgb(15 23 42 / 4%);
+  --csm-shadow-md: 0 8px 20px -4px rgb(15 23 42 / 10%), 0 2px 6px -1px rgb(15 23 42 / 5%);
+  --csm-shadow-lg: 0 20px 40px -10px rgb(15 23 42 / 18%), 0 4px 12px -2px rgb(15 23 42 / 6%);
 }
 
 :root[data-theme="dark"] {
@@ -55,5 +61,11 @@
   --csm-card-bg: #151F30;
   --csm-table-bg: #151F30;
   --csm-table-hover: #1E293B;
+  --csm-table-header-bg: #1B273A;
+  --csm-subtle-bg: #101827;
   --csm-overlay: rgb(0 0 0 / 64%);
+  --csm-shadow-xs: 0 1px 2px rgb(0 0 0 / 24%);
+  --csm-shadow-sm: 0 2px 6px rgb(0 0 0 / 32%);
+  --csm-shadow-md: 0 10px 24px -4px rgb(0 0 0 / 45%);
+  --csm-shadow-lg: 0 22px 44px -10px rgb(0 0 0 / 62%);
 }

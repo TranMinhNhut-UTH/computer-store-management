@@ -14,6 +14,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge.jsx'
 import { TextInput } from '../../components/ui/TextInput.jsx'
 import { CategoryDialog } from '../categories/CategoryDialog.jsx'
 import { formatVietnameseDate } from '../../format/vietnameseDate.js'
+import { formatVnd } from '../../format/display.js'
 import '../categories/categories.css'
 import './purchases.css'
 
@@ -188,7 +189,7 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
                   <tbody>{result.items.map(item => <tr key={item.id}>
                     <th scope="row">{item.documentNo}</th><td>{item.supplierName}</td>
                     <td><StatusBadge variant={item.status === 'CONFIRMED' ? 'success' : item.status === 'CANCELLED' ? 'error' : 'warning'}>{status(item)}</StatusBadge></td>
-                    <td>{item.totalAmount}</td><td>{item.createdBy}</td>
+                    <td>{formatVnd(item.totalAmount)}</td><td>{item.createdBy}</td>
                     <td><time dateTime={item.createdAt}>{formatVietnameseDate(item.createdAt, { withTime: true })}</time></td>
                     <td><Button variant="secondary" onClick={() => openDetail(item.id)}>Chi tiết</Button></td>
                   </tr>)}</tbody>
@@ -233,13 +234,13 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
       </form>}
       {record && dialog.action === 'detail' && <>
         <dl><div><dt>Mã phiếu</dt><dd>{record.documentNo}</dd></div><div><dt>Nhà cung cấp</dt><dd>{record.supplierName}</dd></div>
-          <div><dt>Trạng thái</dt><dd>{status(record)}</dd></div><div><dt>Tổng tiền</dt><dd>{record.totalAmount}</dd></div>
+          <div><dt>Trạng thái</dt><dd>{status(record)}</dd></div><div><dt>Tổng tiền</dt><dd>{formatVnd(record.totalAmount)}</dd></div>
           <div><dt>Ghi chú</dt><dd>{record.notes || '—'}</dd></div></dl>
         <div className="purchase-lines"><h3>Dòng hàng</h3>
           {record.items.length === 0 ? <p className="csm-muted">Chưa có dòng hàng.</p> : record.items.map(item =>
             <div className="purchase-line" key={item.id}>
               <strong>{item.sku} — {item.productName}</strong>
-              <span>Số lượng: {item.quantity} · Giá nhập: {item.unitCost} · Thành tiền: {item.lineTotal}</span>
+              <span>Số lượng: {item.quantity} · Giá nhập: {formatVnd(item.unitCost)} · Thành tiền: {formatVnd(item.lineTotal)}</span>
               {record.status === 'DRAFT' && actionAllowed('update') && <>
                 <label>Số lượng<input aria-label={`Số lượng ${item.sku}`} inputMode="numeric" defaultValue={item.quantity}
                   onChange={event => { item.editQuantity = event.target.value }} /></label>

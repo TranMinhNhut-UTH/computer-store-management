@@ -101,7 +101,6 @@ export default function App() {
         setError('Đã đăng nhập nhưng chưa thể làm mới phiên bảo mật. Vui lòng thử lại trước khi tiếp tục.')
       }
       replaceSession(current)
-      setNotice('Đăng nhập thành công.')
     } catch (failure) {
       replaceSession(null)
       setError(errorMessage(failure, 'login'))
@@ -166,6 +165,11 @@ export default function App() {
           <p className="eyebrow">DÀNH CHO NHÂN VIÊN</p>
           <h1 id="app-title">Computer Store<br />Management<span className="title-dot">.</span></h1>
           <p className="brand-description">Đăng nhập để tiếp tục vào không gian làm việc của cửa hàng.</p>
+          <ul className="brand-highlights" aria-label="Tính năng hệ thống">
+            <li>Quản lý kho SKU</li>
+            <li>Bán hàng &amp; Trả hàng 7 ngày</li>
+            <li>Kiểm kê &amp; Báo cáo doanh thu</li>
+          </ul>
         </div>
         <div className="brand-footer"><span className="small-rule" />Một điểm bắt đầu cho ngày làm việc.</div>
       </section>

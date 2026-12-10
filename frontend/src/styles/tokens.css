@@ -1,10 +1,11 @@
 :root {
   --csm-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --csm-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --csm-font-xs: .75rem;
   --csm-font-sm: .875rem;
   --csm-font-md: 1rem;
   --csm-font-lg: 1.25rem;
-  --csm-font-title: 2rem;
+  --csm-font-title: 1.75rem;
   --csm-space-1: 4px;
   --csm-space-2: 8px;
   --csm-space-3: 12px;
@@ -18,7 +19,9 @@
   --csm-space-20: 80px;
   --csm-radius-control: 8px;
   --csm-radius-card: 12px;
+  --csm-radius-pill: 9999px;
   --csm-radius-round: 50%;
   --csm-control-height: 52px;
-  --csm-content-width: 1200px;
+  --csm-content-width: 1240px;
+  --csm-transition: 150ms cubic-bezier(.2, .8, .2, 1);
 }
