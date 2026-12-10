@@ -113,7 +113,8 @@ public class SecurityConfig {
                                     "/api/v1/inventory/movements")
                             .authenticated();
                     if (inventoryWorkflows) {
-                        authorize.requestMatchers(HttpMethod.GET,"/api/v1/dashboard/pending-adjustments").authenticated();
+                        authorize.requestMatchers(HttpMethod.GET, "/api/v1/dashboard/pending-adjustments",
+                                        "/api/v1/dashboard/open-stocktakes", "/api/v1/dashboard/my-adjustments").authenticated();
                         authorize.requestMatchers(HttpMethod.GET, "/api/v1/stocktakes", "/api/v1/stocktakes/{id}",
                                         "/api/v1/adjustments", "/api/v1/adjustments/{id}").authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/stocktakes",
