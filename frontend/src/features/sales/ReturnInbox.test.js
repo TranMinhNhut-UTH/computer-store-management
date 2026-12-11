@@ -66,11 +66,10 @@ test('Inbox requires both existing permissions and never requests data for denie
  }
 })
 
-test('date hints remain visible with values without claiming a native date order',async()=>{
+test('date hints display the approved mm/dd/yyyy label without changing input values',async()=>{
  await act(async()=>root.render(createElement('div',null,...['date','datetime-local','text'].map(type=>createElement(TextInput,{key:type,type,label:type,value:type==='date'?'2026-12-11':type==='datetime-local'?'2026-12-11T09:30':'text',readOnly:true})))))
  assert.equal(host.querySelectorAll('.csm-date-format').length,2)
- assert.match(host.textContent,/định dạng theo trình duyệt/)
- assert.doesNotMatch(host.textContent,/mm\/dd|dd\/mm|yyyy/)
+ assert.deepEqual([...host.querySelectorAll('.csm-date-format')].map(node=>node.textContent.trim()), ['(mm/dd/yyyy)', '(mm/dd/yyyy)'])
  assert.equal(host.querySelector('input[type=date]').value,'2026-12-11')
  assert.equal(host.querySelector('input[type=datetime-local]').value,'2026-12-11T09:30')
 })
