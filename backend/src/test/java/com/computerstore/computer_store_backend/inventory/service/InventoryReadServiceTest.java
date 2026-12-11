@@ -19,6 +19,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -100,7 +101,7 @@ class InventoryReadServiceTest {
         when(movements.search(eq(42L), eq(InventoryTransactionType.PURCHASE_IN), eq(from), eq(to), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(transaction), page, 1));
 
-        var result = service.movements(0, 20, "42", InventoryTransactionType.PURCHASE_IN, from, to);
+        var result = service.movements(0, 20, "42", InventoryTransactionType.PURCHASE_IN, from, to, Sort.Direction.DESC);
 
         assertEquals(1, result.items().size());
         assertEquals("77", result.items().get(0).id());
@@ -108,18 +109,28 @@ class InventoryReadServiceTest {
         assertEquals("10", result.items().get(0).quantityDelta());
         assertEquals("15", result.items().get(0).quantityAfter());
         assertEquals("warehouse", result.items().get(0).recordedBy());
-        verify(movements).search(eq(42L), eq(InventoryTransactionType.PURCHASE_IN), eq(from), eq(to), any());
+        verify(movements).search(42L, InventoryTransactionType.PURCHASE_IN, from, to,
+                PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "occurredAt", "id")));
+    }
+
+    @Test
+    void ascendingMovementSortUsesSameDirectionForTimeAndIdBeforePaging() {
+        var expected = PageRequest.of(2, 10, Sort.by(Sort.Direction.ASC, "occurredAt", "id"));
+        when(movements.search(null, null, null, null, expected)).thenReturn(new PageImpl<>(List.of(), expected, 0));
+        service.movements(2, 10, null, null, null, null, Sort.Direction.ASC);
+        verify(permissions).requirePermission("INVENTORY_LEDGER_READ");
+        verify(movements).search(null, null, null, null, expected);
     }
 
     @Test
     void rejectsInvalidProductIdAndTimeRange() {
         var failure = assertThrows(BusinessException.class,
-                () -> service.movements(0, 20, "0", null, null, null));
+                () -> service.movements(0, 20, "0", null, null, null, Sort.Direction.DESC));
         assertEquals(ErrorCode.VALIDATION_ERROR, failure.code());
 
         var time = LocalDateTime.of(2026, 11, 27, 1, 0);
         var rangeFailure = assertThrows(BusinessException.class,
-                () -> service.movements(0, 20, null, null, time, time));
+                () -> service.movements(0, 20, null, null, time, time, Sort.Direction.DESC));
         assertEquals(ErrorCode.VALIDATION_ERROR, rangeFailure.code());
     }
 

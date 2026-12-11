@@ -110,7 +110,7 @@ function Balances({ client, permissions }) {
 
 function Movements({ client, permissions }) {
   const [filters, setFilters] = useState({ productId: '', type: '', from: '', to: '' })
-  const [query, setQuery] = useState({ page: 0, ...filters })
+  const [query, setQuery] = useState({ page: 0, ...filters, direction: 'DESC' })
   const [filterError, setFilterError] = useState('')
   const [settled, setSettled] = useState(null)
   const current = settled?.query === query ? settled : null
@@ -142,7 +142,7 @@ function Movements({ client, permissions }) {
       return
     }
     setFilterError('')
-    setQuery({ ...filters, page: 0 })
+    setQuery(previous => ({ ...filters, page: 0, direction: previous.direction }))
   }
 
   if (!allowed) return <ListError status={403} message={errorMessage(403)} />
@@ -183,6 +183,16 @@ function Movements({ client, permissions }) {
             setFilterError('')
             setFilters(previous => ({ ...previous, to: event.target.value }))
           }} />
+      </label>
+      <label htmlFor="movement-direction">Thứ tự thời gian
+        <select id="movement-direction" value={query.direction}
+          onChange={event => {
+            const direction = event.target.value
+            setQuery(previous => ({ ...previous, direction, page: 0 }))
+          }}>
+          <option value="DESC">Mới nhất trước</option>
+          <option value="ASC">Cũ nhất trước</option>
+        </select>
       </label>
       <Button type="submit">Lọc lịch sử</Button>
     </form>

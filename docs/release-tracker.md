@@ -1,6 +1,12 @@
 # CSM — Release Tracker
 
-## Final Authorization V1 — APPROVED 07/12/2026
+## Mốc hiện hành — V21
+
+- V21 checksum `-1557248784`; catalog 64 codes, 61 runtime permissions, 85 grants. ADMIN 9, MANAGER 40, SALES_STAFF 20, WAREHOUSE_STAFF 16.
+- Operator đã xác minh development V21 trước đây. Môi trường production vẫn cần read-back và acceptance riêng.
+- [Trạng thái UAT](uat-findings.md), [checklist deploy](v1-deployment-checklist.md) và [runbook V21](uat-phase1-runbook.md).
+
+## Lịch sử — Final Authorization V1 APPROVED 07/12/2026
 
 [Final matrix](authorization-permission-matrix.md): 60 codes, 57 APPROVED/3 DENIED, target57 permissions/81 grants. V19 53/76 giữ nguyên; V20 adds4/5 (ADMIN Role/Permission read; Manager Customer deactivate + Refund read; Sales Refund read). Source có API/UI cho ba slices và operator sequential rollout. **Development hiện chỉ operator-verified V18/42/59, V19 pending; V20 chưa chạy**. Default gates không đổi; không đánh dấu toàn release DONE. Ownership TV1/TV2 giữ nguyên. [Runbook](final-v1-authorization-rollout.md); phần readiness/evidence cũ bên dưới là lịch sử, không phải policy mapping hiện hành.
 

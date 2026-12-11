@@ -39,7 +39,16 @@ function message(error) {
   }
 }
 
-function validate(action, values) {
+function duplicateFields(error) {
+  if (error.status !== 409 || error.code !== 'BUSINESS_CONFLICT') return {}
+  const fields = error.fields ?? []
+  return {
+    ...(fields.includes('username') ? { username: 'Tên đăng nhập đã được sử dụng.' } : {}),
+    ...(fields.includes('email') ? { email: 'Email đã được sử dụng.' } : {}),
+  }
+}
+
+function validate(action, values, original) {
   const errors = {}
   if (action === 'create') {
     if (!/^[A-Za-z0-9._-]{1,100}$/.test(values.username.trim())) errors.username = 'Nhập tên đăng nhập hợp lệ.'
@@ -56,6 +65,8 @@ function validate(action, values) {
       errors.email = 'Nhập email hợp lệ hoặc để trống.'
     }
     if (values.phone.length > 30) errors.phone = 'Tối đa 30 ký tự.'
+    if (action === 'edit' && original?.email != null && !values.email.trim()) errors.email = 'Không được xóa email hiện có.'
+    if (action === 'edit' && original?.phone != null && !values.phone.trim()) errors.phone = 'Không được xóa số điện thoại hiện có.'
   }
   if ((action === 'create' || action === 'roles') && values.roles.length !== 1) errors.roles = 'Chọn đúng một vai trò.'
   return errors
@@ -142,7 +153,7 @@ export function StaffPage({ client = staffClient, currentUserId }) {
     event.preventDefault()
     const { action, item } = dialog
     if (writing.current || !allowed(action) || (action !== 'create' && !item)) return
-    const invalid = validate(action, values)
+    const invalid = validate(action, values, item)
     setFields(invalid); setFailure(null)
     const first = Object.keys(invalid)[0]
     if (first) {
@@ -165,7 +176,13 @@ export function StaffPage({ client = staffClient, currentUserId }) {
         : action === 'unlock' ? 'Đã mở khóa tài khoản.' : 'Đã lưu tài khoản nhân viên.')
       setRefresh(previous => previous + 1)
     } catch (error) {
-      setFailure(error)
+      const duplicates = duplicateFields(error)
+      const firstDuplicate = Object.keys(duplicates)[0]
+      setFailure(firstDuplicate ? null : error)
+      if (firstDuplicate) {
+        setFields(duplicates)
+        form.current?.querySelector('[name="' + firstDuplicate + '"]')?.focus()
+      }
       if (error.status === 400) setFields(Object.fromEntries((error.fields ?? []).map(field => [field, 'Giá trị chưa hợp lệ.'])))
     } finally { writing.current = false; setSaving(false) }
   }

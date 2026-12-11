@@ -13,6 +13,7 @@ import com.computerstore.computer_store_backend.identity.repository.UserRoleRepo
 import com.computerstore.computer_store_backend.identity.security.BcryptPasswordInput;
 import com.computerstore.computer_store_backend.shared.error.BusinessException;
 import com.computerstore.computer_store_backend.shared.error.ErrorCode;
+import com.computerstore.computer_store_backend.shared.error.FieldErrorDetail;
 import com.computerstore.computer_store_backend.shared.pagination.ListPagination;
 import com.computerstore.computer_store_backend.shared.time.UtcTimeProvider;
 import com.computerstore.computer_store_backend.shared.validation.IdentifierNormalizer;
@@ -84,7 +85,7 @@ public class StaffService {
         if (username == null || username.isEmpty() || username.length() > 100) throw invalid();
         var selected = selectedRoles(input.roles());
         if (text(input.email(), 254, true) == null || text(input.phone(), 30, true) == null) throw invalid();
-        if (users.existsByUsername(username)) throw conflict("This username is already in use.");
+        if (users.existsByUsername(username)) throw duplicate("username", "This username is already in use.");
         var user = BeanUtils.instantiateClass(AppUser.class);
         user.setUsername(username);
         updateInformation(user, input.fullName(), input.email(), input.phone());
@@ -218,7 +219,7 @@ public class StaffService {
         var normalizedEmail = IdentifierNormalizer.userEmail(email);
         if (normalizedEmail != null && !normalizedEmail.isEmpty()) {
             users.findByEmail(normalizedEmail).filter(other -> !Objects.equals(other.getId(), user.getId()))
-                    .ifPresent(other -> { throw conflict("This email is already in use."); });
+                    .ifPresent(other -> { throw duplicate("email", "This email is already in use."); });
         }
         user.setFullName(text(fullName, 150, true));
         var emailValue = text(normalizedEmail, 254, false);
@@ -241,13 +242,20 @@ public class StaffService {
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                 if (cause instanceof ConstraintViolationException violation) {
                     var name = violation.getConstraintName();
-                    if (name != null && (name.endsWith("uq_app_user_username") || name.endsWith("uq_app_user_email"))) {
-                        throw conflict("This username or email is already in use.");
+                    if (name != null && (name.equals("uq_app_user_username") || name.endsWith(".uq_app_user_username"))) {
+                        throw duplicate("username", "This username is already in use.");
+                    }
+                    if (name != null && (name.equals("uq_app_user_email") || name.endsWith(".uq_app_user_email"))) {
+                        throw duplicate("email", "This email is already in use.");
                     }
                 }
             }
             throw failure;
         }
+    }
+
+    private static BusinessException duplicate(String field, String detail) {
+        return new BusinessException(ErrorCode.BUSINESS_CONFLICT, detail, List.of(new FieldErrorDetail(field, detail)));
     }
 
     private static StaffResponse response(AppUser user, List<UserRole> links) {

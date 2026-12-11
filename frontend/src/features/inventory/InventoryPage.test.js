@@ -88,7 +88,22 @@ test('movement filters apply together and display source with local timestamp', 
   await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Lọc lịch sử'))
 
   assert.deepEqual(calls.at(-1), ['movements', {
-    page: 0, productId: '42', type: 'PURCHASE_IN', from: '2026-11-01T00:00', to: '2026-12-01T00:00',
+    page: 0, productId: '42', type: 'PURCHASE_IN', from: '2026-11-01T00:00', to: '2026-12-01T00:00', direction: 'DESC',
+  }])
+})
+
+test('movement sort resets pagination and retains applied filters', async () => {
+  const getMovements = client.getMovements
+  client.getMovements = async query => ({ ...await getMovements(query), totalElements: 21, totalPages: 2 })
+  await render()
+  await click(container.querySelector('#inventory-tab-movements'))
+  await change('#movement-type', 'PURCHASE_IN')
+  await click(container.querySelector('.inventory-movement-filters button[type=submit]'))
+  await click(container.querySelector('.category-pagination button:last-child'))
+  assert.equal(calls.at(-1)[1].page, 1)
+  await change('#movement-direction', 'ASC')
+  assert.deepEqual(calls.at(-1), ['movements', {
+    page: 0, productId: '', type: 'PURCHASE_IN', from: '', to: '', direction: 'ASC',
   }])
 })
 
