@@ -65,7 +65,7 @@ function quickLinksFor(permissions) {
     links.push({ target: 'purchases', label: 'Phiếu nhập hàng' })
   }
   if (permissions.includes('INVENTORY_READ')) {
-    links.push({ target: 'inventory', label: 'Kho & Sổ cái' })
+    links.push({ target: 'inventory', label: 'Tồn kho và biến động' })
   }
   if (permissions.includes('STOCKTAKE_READ') || permissions.includes('STOCKTAKE_CREATE')) {
     links.push({ target: 'stocktake', label: 'Kiểm kê tồn kho' })
@@ -90,28 +90,35 @@ function quickLinksFor(permissions) {
 
 function visibleMetrics(role, metrics) {
   if (role === 'admin') {
-    return metrics.filter(([label]) => label === 'Nhân viên hoạt động' || label === 'Nhân viên đã khóa')
+    return metrics.filter(([label]) => ['Tổng nhân viên', 'Nhân viên hoạt động', 'Nhân viên đã khóa', 'Phân bố vai trò'].includes(label))
   }
   if (role === 'manager') {
-    const pending = metrics.filter(([label]) => label === 'Đơn nháp' || label === 'Đơn đã xác nhận')
-    const pendingCount = pending.reduce((total, [, value]) => {
-      try { return total + BigInt(value) } catch { return total }
-    }, 0n)
-    return [
-      ...metrics.filter(([label]) => label === 'Doanh thu ròng hôm nay'
-        || label === 'SKU tồn thấp' || label === 'Điều chỉnh chờ duyệt'),
-      ...(pending.length ? [['Đơn chờ xử lý', formatQuantity(pendingCount), 'Đơn nháp và đã xác nhận']] : []),
-    ]
+    return metrics.filter(([label]) => ['Doanh thu ròng hôm nay', 'Còn phải thu', 'SKU tồn thấp',
+      'Điều chỉnh chờ duyệt'].includes(label))
   }
   if (role === 'sales') {
     return metrics.filter(([label]) => Object.values(statusLabels).includes(label)
-      || label === 'Còn phải thu' || label === 'Return chờ xác nhận')
+      || label === 'Còn phải thu' || label === 'Phiếu trả hàng chờ xác nhận')
   }
   if (role === 'warehouse') return [
-    ...metrics.filter(([label]) => label === 'SKU hết hàng' || label === 'Purchase chờ xác nhận'),
-    ...metrics.filter(([label]) => label === 'Kiểm kê đang mở' || label === 'Adjustment của tôi'),
+    ...metrics.filter(([label]) => label === 'SKU hết hàng' || label === 'Phiếu nhập chờ xác nhận'),
+    ...metrics.filter(([label]) => label === 'Kiểm kê đang mở' || label === 'Đề xuất điều chỉnh của tôi'),
   ]
   return metrics
+}
+
+function OrderStatusChart({ rows }) {
+  const max = Math.max(1, ...rows.map(([, , , , count]) => count ?? 0))
+  return <Card className="dashboard-order-chart" aria-labelledby="dashboard-order-chart-title">
+    <h2 id="dashboard-order-chart-title">Đơn bán theo trạng thái</h2>
+    <ul>{rows.map(([label, value, , , count]) => <li key={label}>
+      <span>{label}</span>
+      {count == null ? <span className="csm-muted">{value}</span> : <>
+        <meter aria-label={label} min={0} max={max} value={count} />
+        <strong>{value}</strong>
+      </>}
+    </li>)}</ul>
+  </Card>
 }
 
 export function DashboardPage({ permissions = [], overviewAccess, clients = defaultClients }) {
@@ -124,20 +131,22 @@ export function DashboardPage({ permissions = [], overviewAccess, clients = defa
     const controller = new AbortController()
     const options = { signal: controller.signal }
     const tasks = []
-    const add = (label, work, read, detail, destination) =>
-      tasks.push(Promise.resolve(work).then(value => [label, read(value), detail, destination])
+    const add = (label, work, read, detail, destination, countForChart) =>
+      tasks.push(Promise.resolve(work).then(value => [label, read(value), detail, destination, countForChart?.(value)])
         .catch(() => [label, 'Không tải được', detail, destination]))
     setState(null)
 
     if (permissions.includes('EMPLOYEE_READ')) {
-      add('Nhân viên hoạt động', clients.staff.list({ active: 'true' }, options),
-        value => formatQuantity(value.totalElements), 'Tài khoản đang hoạt động')
-      add('Nhân viên đã khóa', clients.staff.list({ active: 'false' }, options),
-        value => formatQuantity(value.totalElements), 'Tài khoản bị khóa')
+      const active = clients.staff.list({ active: 'true' }, options)
+      const locked = clients.staff.list({ active: 'false' }, options)
+      add('Tổng nhân viên', Promise.all([active, locked]),
+        ([a, b]) => formatQuantity(BigInt(a.totalElements) + BigInt(b.totalElements)), 'Tất cả tài khoản')
+      add('Nhân viên hoạt động', active, value => formatQuantity(value.totalElements), 'Tài khoản đang hoạt động')
+      add('Nhân viên đã khóa', locked, value => formatQuantity(value.totalElements), 'Tài khoản bị khóa')
     }
     if (permissions.includes('ROLE_READ') && permissions.includes('PERMISSION_READ')) {
       add('Phân bố vai trò', clients.directory.read(options),
-        value => value.roles.map(role => `${role.code}: ${role.memberCount ?? '—'}`).join(' · '),
+        value => value.roles.map(role => [role.name, role.memberCount]),
         'Số nhân viên theo vai trò')
     }
     if (overviewAccess === true) {
@@ -163,12 +172,12 @@ export function DashboardPage({ permissions = [], overviewAccess, clients = defa
     if (permissions.includes('SALE_READ')) {
       for (const status of Object.keys(statusLabels)) {
         add(statusLabels[status], clients.sales.list({ status, size: 1 }, options),
-          value => formatQuantity(value.totalElements), 'Đơn bán trong phạm vi được cấp')
+          value => formatQuantity(value.totalElements), 'Số đơn theo trạng thái', undefined, value => value.totalElements)
       }
     }
     if (permissions.includes('RETURN_READ')) {
-      add('Return chờ xác nhận', clients.request('/api/v1/returns?status=DRAFT&page=0&size=1', options),
-        value => formatQuantity(value.totalElements), 'Phiếu nháp chờ Manager xác nhận')
+      add('Phiếu trả hàng chờ xác nhận', clients.request('/api/v1/returns?status=DRAFT&page=0&size=1', options),
+        value => formatQuantity(value.totalElements), 'Phiếu nháp chờ quản lý xác nhận')
     }
     if (permissions.includes('INVENTORY_READ')) {
       const warehouse = permissions.includes('PURCHASE_CREATE')
@@ -178,7 +187,7 @@ export function DashboardPage({ permissions = [], overviewAccess, clients = defa
         warehouse ? 'Sản phẩm hiện có số lượng bằng không' : 'Tổng SKU đang được quản lý')
     }
     if (permissions.includes('PURCHASE_CREATE')) {
-      add('Purchase chờ xác nhận', clients.purchase.list({ status: 'DRAFT', size: 1 }, options),
+      add('Phiếu nhập chờ xác nhận', clients.purchase.list({ status: 'DRAFT', size: 1 }, options),
         value => formatQuantity(value.totalElements), 'Phiếu nhập đang ở trạng thái nháp')
     }
     if (permissions.includes('STOCKTAKE_READ')) {
@@ -186,7 +195,7 @@ export function DashboardPage({ permissions = [], overviewAccess, clients = defa
         value => formatQuantity(value.totalElements), 'Phiếu đang ở trạng thái kiểm kê', 'stocktake')
     }
     if (permissions.includes('ADJUSTMENT_READ')) {
-      add('Adjustment của tôi', clients.request('/api/v1/dashboard/my-adjustments', options),
+      add('Đề xuất điều chỉnh của tôi', clients.request('/api/v1/dashboard/my-adjustments', options),
         value => formatQuantity(value.totalElements), 'Đề xuất điều chỉnh bạn đã tạo', 'adjustments')
     }
 
@@ -197,11 +206,13 @@ export function DashboardPage({ permissions = [], overviewAccess, clients = defa
   }, [clients, permissions, overviewAccess, attempt])
 
   const metrics = state ? visibleMetrics(profile.key, state) : null
+  const orderStatuses = profile.key === 'manager'
+    ? (state ?? []).filter(([label]) => Object.values(statusLabels).includes(label)) : []
   return <section className={`dashboard dashboard--${profile.key}`}>
     <header className="dashboard-heading">
       <div>
         <div className="dashboard-eyebrow-row">
-          <p className="dashboard-eyebrow">COMPUTER STORE · WORKSPACE</p>
+          <p className="dashboard-eyebrow">TỔNG QUAN CỬA HÀNG</p>
           <span className="dashboard-role-pill">{profile.roleLabel}</span>
         </div>
         <h1 id="page-title">{profile.title}</h1>
@@ -227,17 +238,20 @@ export function DashboardPage({ permissions = [], overviewAccess, clients = defa
             className={`dashboard-metric${destination ? ' dashboard-shortcut' : ''}${value === 'Không tải được' ? ' dashboard-metric--failed' : ''}`}
             key={label}>
             <p className="dashboard-metric-label">{label}</p>
-            <p className="dashboard-metric-value">{value}</p>
+            {Array.isArray(value) ? <dl className="dashboard-role-counts">
+              {value.map(([name, count]) => <div key={name}><dt>{name}</dt><dd>{count == null ? '—' : formatQuantity(count)}</dd></div>)}
+            </dl> : <p className="dashboard-metric-value">{value}</p>}
             <p className="dashboard-metric-detail">{detail}</p>
             {destination && <Button variant="ghost" onClick={() => navigateTo(destination)}>Mở danh sách</Button>}
           </Card>)}
         </div>}
 
+    {orderStatuses.length > 0 && <OrderStatusChart rows={orderStatuses} />}
+
     {quickLinks.length > 0 && (
       <Card className="dashboard-quick-panel">
         <div className="dashboard-quick-header">
           <h2>Truy cập nhanh</h2>
-          <p className="csm-muted">Các phân hệ khả dụng theo quyền tài khoản hiện tại.</p>
         </div>
         <div className="dashboard-quick-links">
           {quickLinks.map(link => (

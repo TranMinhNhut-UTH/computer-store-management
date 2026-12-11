@@ -20,7 +20,7 @@ import { LoadingState } from '../../components/ui/LoadingState.jsx'
 import { PageHeader } from '../../components/ui/PageHeader.jsx'
 import { RecordPagination } from '../../components/ui/RecordPagination.jsx'
 import { StatusBadge } from '../../components/ui/StatusBadge.jsx'
-import { TextInput } from '../../components/ui/TextInput.jsx'
+import { RequiredMark, TextInput } from '../../components/ui/TextInput.jsx'
 import { formatVietnameseDate } from '../../format/vietnameseDate.js'
 import { CategoryDialog } from '../categories/CategoryDialog.jsx'
 import '../categories/categories.css'
@@ -258,7 +258,7 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
       {failure && <p role="alert" className="message message-error">{errorText(failure)}</p>}
       {dialog.action === 'cancel' && <form onSubmit={submit}>
         <fieldset disabled={saving}>
-          <label className="csm-field">Lý do hủy
+          <label className="csm-field">Lý do hủy<RequiredMark />
             <textarea required maxLength={500} value={cancelReason}
               onChange={event => setCancelReason(event.target.value)} />
           </label>

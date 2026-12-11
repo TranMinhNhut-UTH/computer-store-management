@@ -83,7 +83,7 @@ function errorMessage(failure, action) {
 }
 
 function CategoryPicker({ client, current, value, onChange, error }) {
- return <SearchSelect label="Danh mục" name="categoryId" value={value} selectedLabel={current?.id===value?current.name:undefined} client={client} error={error} labelFor={item=>`${item.code} - ${item.name}`} onChange={value=>onChange({target:{value}})} />
+ return <SearchSelect label="Danh mục" name="categoryId" required value={value} selectedLabel={current?.id===value?current.name:undefined} client={client} error={error} labelFor={item=>`${item.code} - ${item.name}`} onChange={value=>onChange({target:{value}})} />
 }
 
 export function ProductPage({ client = productClient, categories = categoryClient,
@@ -223,8 +223,8 @@ export function ProductPage({ client = productClient, categories = categoryClien
               <td><div className="product-actions">
                 <Button variant="secondary" aria-label={`Xem sản phẩm ${record.sku}`} onClick={() => open('detail', record.id)}>Xem</Button>
                 {canWrite('edit') && <Button variant="secondary" aria-label={`Sửa sản phẩm ${record.sku}`} onClick={() => open('edit', record.id)}>Sửa thông tin</Button>}
-                {canWrite('price') && <Button variant="secondary" aria-label={`Đổi giá bán ${record.sku}`} onClick={() => open('price', record.id)}>Đổi giá</Button>}
-                <ReactivateAction onBegin={()=>setNotice('')} record={record} allowed={result?.allowedActions?.includes('PRODUCT_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã sử dụng lại hồ sơ, giữ nguyên lịch sử.');refreshList(v=>v+1)}} />
+                {canWrite('price') && <Button variant="secondary" className="product-price-action" aria-label={`Đổi giá bán ${record.sku}`} onClick={() => open('price', record.id)}>Đổi giá</Button>}
+                <ReactivateAction onBegin={()=>setNotice('')} record={record} allowed={result?.allowedActions?.includes('PRODUCT_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã kích hoạt lại hồ sơ, giữ nguyên lịch sử.');refreshList(v=>v+1)}} />
                 {record.active && canWrite('deactivate') && <Button variant="secondary" className="product-danger"
                   aria-label={`Ngừng kinh doanh ${record.sku}`} onClick={() => open('deactivate', record.id)}>Ngừng kinh doanh</Button>}
               </div></td>

@@ -1,3 +1,4 @@
+import { RequiredMark } from '../../components/ui/TextInput.jsx'
 import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useState } from 'react'
 import { adjustmentClient } from '../../api/adjustments.js'
@@ -83,7 +84,7 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
     event.preventDefault(); setSaving(true); setFailure(null)
     try {
       setSelected(await client.propose(stocktakeId, { adjustmentNo, reason }))
-      setCreating(false); setNotice('Đã tạo proposal; tồn kho chưa thay đổi.'); setReload(value => value + 1)
+      setCreating(false); setNotice('Đã tạo phiếu điều chỉnh; tồn kho chưa thay đổi.'); setReload(value => value + 1)
     } catch (error) { setFailure(error) } finally { setSaving(false) }
   }
 
@@ -91,7 +92,7 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
     if (!selected || saving) return
     setSaving(true); setFailure(null)
     try {
-      setSelected(await client.approve(selected.id)); setNotice('Đã duyệt proposal và ghi nhận adjustment vào tồn kho.'); setReload(value => value + 1)
+      setSelected(await client.approve(selected.id)); setNotice('Đã duyệt và cập nhật tồn kho.'); setReload(value => value + 1)
     } catch (error) { setFailure(error) } finally { setSaving(false) }
   }
 
@@ -124,7 +125,7 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
   const result = ready ? list.data : null
   const candidates = stocktakes?.data?.items.filter(item => item.status === 'PENDING_APPROVAL')
   return <section className="inventory-page">
-    <PageHeader title="Điều chỉnh tồn kho" description="Proposal chỉ thay đổi số dư sau khi Manager khác người đề xuất duyệt." actions={canPropose && !creating && !selected && <Button onClick={beginProposal}>Tạo proposal từ kiểm kê</Button>} />
+    <PageHeader title="Điều chỉnh tồn kho" description="Phiếu chỉ cập nhật tồn kho sau khi được người quản lý khác duyệt." actions={canPropose && !creating && !selected && <Button onClick={beginProposal}>Tạo phiếu điều chỉnh</Button>} />
     <Card>
       {notice && <SuccessNotice>{notice}</SuccessNotice>}
       {failure && <ListError status={failure.status} message={errorText(failure)} onRetry={() => setReload(value => value + 1)} />}
@@ -132,7 +133,7 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
         {!ready && <LoadingState label="Đang tải phiếu điều chỉnh…" />}
         {ready && list.error && <ListError status={list.error.status} message={errorText(list.error)}
           onRetry={() => setReload(value => value + 1)} />}
-        {result?.items.length === 0 && <EmptyState title="Chưa có proposal điều chỉnh" description="Proposal được tạo từ các variance đã đếm trong phiếu kiểm kê." />}
+        {result?.items.length === 0 && <EmptyState title="Chưa có phiếu điều chỉnh" description="Tạo phiếu từ chênh lệch đã ghi nhận khi kiểm kê." />}
         {result?.items.length > 0 && <div className="inventory-table-region" role="region" aria-label="Phiếu điều chỉnh" tabIndex={0}>
           <table className="inventory-table"><thead><tr><th>Số phiếu</th><th>Trạng thái</th><th>Lý do</th><th>Người đề xuất</th><th>Thời điểm</th><th></th></tr></thead>
             <tbody>{result.items.map(row => <tr key={row.id}><th scope="row">{row.adjustmentNo}</th>
@@ -143,8 +144,8 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
         {result && <RecordPagination result={result} noun="phiếu điều chỉnh" onPage={setPage} />}
       </>}
       {creating && <form className="purchase-line" onSubmit={propose}>
-        <h2>Tạo proposal từ variance</h2>
-        <label>Phiếu kiểm kê<select required value={stocktakeId} onChange={event => setStocktakeId(event.target.value)}>
+        <h2>Tạo phiếu điều chỉnh từ kiểm kê</h2>
+        <label>Phiếu kiểm kê<RequiredMark /><select required value={stocktakeId} onChange={event => setStocktakeId(event.target.value)}>
           <option value="">Chọn phiếu đang chờ xử lý</option>
           {candidates?.map(row => <option key={row.id} value={row.id}>{row.stocktakeNo}</option>)}
         </select></label>
@@ -153,10 +154,10 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
           onRetry={() => { setStocktakes(null); setReload(value => value + 1) }} />}
         {candidates?.length === 0 && <p>Trang này không có phiếu kiểm kê đang chờ điều chỉnh.</p>}
         {stocktakes?.data && <RecordPagination result={stocktakes.data} noun="phiếu kiểm kê" onPage={changeStocktakePage} />}
-        <label>Số phiếu<input required maxLength={40} value={adjustmentNo} onChange={event => setAdjustmentNo(event.target.value)} /></label>
-        <label>Lý do<input required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
-        <p>Giá trị delta được lấy từ counted quantity trừ snapshot; proposal không thay đổi tồn.</p>
-        <footer><Button type="submit" loading={saving} disabled={!stocktakeId}>Tạo proposal</Button>
+        <label>Số phiếu<RequiredMark /><input required maxLength={40} value={adjustmentNo} onChange={event => setAdjustmentNo(event.target.value)} /></label>
+        <label>Lý do<RequiredMark /><input required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
+        <p>Số lượng điều chỉnh là chênh lệch giữa số đếm và tồn kho lúc kiểm kê.</p>
+        <footer><Button type="submit" loading={saving} disabled={!stocktakeId}>Tạo phiếu điều chỉnh</Button>
           <Button variant="secondary" onClick={() => setCreating(false)}>Đóng</Button></footer>
       </form>}
       {selected && <div className="purchase-lines">
@@ -178,7 +179,7 @@ export function AdjustmentPage({ permissions = [], currentUserId, client = adjus
         {!decision && canCancel && selected.status === 'PENDING' && selected.proposedById === currentUserId
           && <Button variant="secondary" disabled={saving} onClick={() => beginDecision('cancel')}>Hủy đề xuất</Button>}
         {decision && <form className="purchase-line" onSubmit={submitDecision}>
-          <label>Lý do <input required maxLength={500} value={decisionReason}
+          <label>Lý do<RequiredMark /> <input required maxLength={500} value={decisionReason}
             onChange={event => setDecisionReason(event.target.value)} /></label>
           {decision === 'reject' && selected.stocktakeId && <label>Số phiếu kiểm kê lại
             <input required maxLength={40} value={recountNo} onChange={event => setRecountNo(event.target.value)} />

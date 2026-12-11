@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Button } from '../../components/ui/Button.jsx'
 
-export function CategoryDialog({ title, busy, ready = true, onClose, children,
+export function CategoryDialog({ title, busy, ready = true, onClose, children, wide = false,
   titleId = 'category-dialog-title', fallbackFocusId = 'category-create' }) {
   const ref = useRef(null)
   useEffect(() => {
@@ -24,7 +24,7 @@ export function CategoryDialog({ title, busy, ready = true, onClose, children,
   useEffect(() => {
     if (ready) ref.current.querySelector('[data-initial-focus]')?.focus()
   }, [ready])
-  return <dialog ref={ref} className="category-dialog" aria-labelledby={titleId}
+  return <dialog ref={ref} className={wide ? 'category-dialog category-dialog--wide' : 'category-dialog'} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); if (!busy) onClose() }}
     onClick={event => { if (event.target === event.currentTarget && !busy) onClose() }}>
     <div className="category-dialog-body">

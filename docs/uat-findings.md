@@ -44,4 +44,25 @@ Manual UAT trước cập nhật TV2 (operator báo): Admin nghiệp vụ chính
 | UAT-036 | Sort biến động hai chiều, mặc định mới nhất | VERIFIED — test Pageable theo `occurredAt, id` hai chiều và test UI đổi chiều/reset trang; cần smoke MySQL dữ liệu nhiều trang. |
 | UAT-037 | Login về Dashboard, refresh giữ route | VERIFIED — PR #30 và regression AppLayout, gồm đổi tài khoản, login lỗi và đổi mật khẩu. |
 
+## Cập nhật giao diện V1
+
+| Case | Trạng thái và bằng chứng bổ sung |
+|---|---|
+| UAT-001 | VERIFIED — test toast tự đóng sau 4 giây và có thể đóng thủ công. |
+| UAT-004, 024 | IMPLEMENTED — nút hiện/ẩn mật khẩu có nhãn hỗ trợ bàn phím trong Login, Staff và Account Security. |
+| UAT-021 | VERIFIED — test Inventory/Purchase xác nhận giờ nhập theo Việt Nam được gửi dưới dạng UTC. |
+| UAT-023 | PARTIAL — biểu mẫu dùng chung và các trường bắt buộc chính có dấu sao. Cần rà lại toàn bộ trường khi UAT cuối. |
+| UAT-025 | VERIFIED — Staff dùng danh sách chọn một vai trò; test bảo vệ vai trò Admin của chính mình. |
+| UAT-026 | NEED MANUAL VERIFICATION — đã làm gọn shell, form, bảng và mở rộng chi tiết phiếu nhập. Cần kiểm tra chứng từ dài và bảng nhiều dòng trên môi trường nghiệm thu. |
+| UAT-027 | PARTIAL — giữ lỗi Staff theo trường và lỗi nghiệp vụ hiển thị tại form. Một số lỗi xung đột kho/chứng từ vẫn dùng thông báo chung. |
+| UAT-029 | NEED MANUAL VERIFICATION — nút Đổi giá nổi bật hơn khi API cho phép. Cần xác nhận lại với Manager thật. |
+| UAT-030 | VERIFIED — nhãn Kích hoạt lại và xác nhận riêng, test tiếp tục kiểm tra capability trước khi hiển thị. |
+| UAT-031 | IMPLEMENTED — bố cục cho bốn vai trò, tổng số nhân viên và phân bố vai trò, biểu đồ đơn theo trạng thái từ dữ liệu Manager được phép đọc. |
+| UAT-032, 034 | PARTIAL — đã Việt hóa dashboard, kiểm kê, điều chỉnh, biến động và trang quyền. Cần rà ngôn ngữ trên dữ liệu/chứng từ thực tế. |
+| UAT-033 | VERIFIED — test UI chọn sản phẩm trong phiếu nhập qua bộ chọn phân trang, không phụ thuộc lượt tải 100 sản phẩm đầu. |
+| UAT-035 | VERIFIED — test picker tìm theo SKU/tên, có thể chọn hồ sơ inactive và gửi `productId`; tài khoản thiếu quyền đọc sản phẩm vẫn lọc được bằng ID. |
+| UAT-036, 037 | VERIFIED — giữ thứ tự mặc định mới nhất, thao tác đảo chiều, login về Dashboard và refresh giữ route. |
+
+**Bằng chứng kiểm thử giao diện:** 208 frontend tests và production build PASS. Chrome chạy 17 kiểm tra với API giả lập ở 1366×768, 1920×1080 và 375×800, gồm login/Dashboard đủ bốn vai trò, Staff tạo/sửa và chọn vai trò, Product Đổi giá, Sales/Purchase mở form và chi tiết, Account Security, Reports, Stocktake, Adjustment và lịch sử kho. Không có lỗi JavaScript phát sinh trong lượt cuối. Ảnh lưu local tại `frontend/reports/csm-ui-*.png`. Kết quả này chưa phải nghiệm thu runtime với dữ liệu và phân quyền thật trên môi trường đích.
+
 Các kiểm tra giao dịch để nghiệm thu trên môi trường đích: Purchase hủy nháp giữ nguyên tồn; Adjustment hủy đúng owner; SKU đang kiểm kê chặn movement bị cấm và tiếp tục được dùng sau khi hết restriction. `PurchaseWorkflowIT` và `StocktakeWorkflowIT` là bằng chứng automation lịch sử. Dashboard `open-stocktakes` yêu cầu `STOCKTAKE_READ`; `my-adjustments` yêu cầu `ADJUSTMENT_READ` và lọc theo actor. Kiểm tra lại với hai tài khoản Warehouse riêng khi có fixture hợp lệ.

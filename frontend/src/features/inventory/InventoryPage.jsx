@@ -1,3 +1,6 @@
+import { SearchSelect } from '../../components/ui/SearchSelect.jsx'
+import { productClient } from '../../api/products.js'
+import { vietnamLocalToUtc } from '../../format/display.js'
 import { useEffect, useState } from 'react'
 import { inventoryClient, transactionTypes } from '../../api/inventory.js'
 import { Button } from '../../components/ui/Button.jsx'
@@ -42,7 +45,7 @@ function formatQuantity(value) {
 }
 
 function movementSource(row) {
-  if (row.sourceType === 'REVERSAL') return `Đảo movement #${row.sourceId}`
+  if (row.sourceType === 'REVERSAL') return `Đảo biến động #${row.sourceId}`
   const labels = {
     PURCHASE_ITEM: 'Phiếu nhập',
     SALES_ORDER_ITEM: 'Đơn bán',
@@ -108,7 +111,7 @@ function Balances({ client, permissions }) {
   </>
 }
 
-function Movements({ client, permissions }) {
+function Movements({ client, permissions, productsApi }) {
   const [filters, setFilters] = useState({ productId: '', type: '', from: '', to: '' })
   const [query, setQuery] = useState({ page: 0, ...filters, direction: 'DESC' })
   const [filterError, setFilterError] = useState('')
@@ -119,7 +122,7 @@ function Movements({ client, permissions }) {
   useEffect(() => {
     if (!allowed) return undefined
     const controller = new AbortController()
-    client.getMovements(query, { signal: controller.signal }).then(data => {
+    client.getMovements({ ...query, from: vietnamLocalToUtc(query.from), to: vietnamLocalToUtc(query.to) }, { signal: controller.signal }).then(data => {
       if (!controller.signal.aborted) setSettled({ query, data })
     }).catch(error => {
       if (!controller.signal.aborted) setSettled({ query, error })
@@ -149,7 +152,13 @@ function Movements({ client, permissions }) {
   const { data, error } = current ?? {}
   return <>
     <form className="inventory-filters inventory-movement-filters" onSubmit={applyFilters}>
-      <label htmlFor="movement-product">Mã sản phẩm
+      {permissions.includes('PRODUCT_READ') ? <SearchSelect label="Sản phẩm (SKU hoặc tên)"
+        value={filters.productId} client={productsApi} active="" labelFor={item => item.sku + ' — ' + item.name}
+        error={filterError?.field === 'productId' ? filterError.message : undefined}
+        onChange={productId => {
+          setFilterError('')
+          setFilters(previous => ({ ...previous, productId }))
+        }} /> : <label htmlFor="movement-product">Mã sản phẩm
         <input id="movement-product" inputMode="numeric" maxLength={19} value={filters.productId}
           aria-invalid={filterError?.field === 'productId' || undefined}
           aria-describedby={filterError?.field === 'productId' ? 'movement-filter-error' : undefined}
@@ -157,7 +166,7 @@ function Movements({ client, permissions }) {
             setFilterError('')
             setFilters(previous => ({ ...previous, productId: event.target.value }))
           }} />
-      </label>
+      </label>}
       <label htmlFor="movement-type">Loại biến động
         <select id="movement-type" value={filters.type}
           onChange={event => {
@@ -168,14 +177,14 @@ function Movements({ client, permissions }) {
           {[...transactionTypes].map(type => <option key={type} value={type}>{movementLabels[type]}</option>)}
         </select>
       </label>
-      <label htmlFor="movement-from">Từ (UTC)
+      <label htmlFor="movement-from">Từ (giờ Việt Nam)
         <input id="movement-from" type="datetime-local" value={filters.from}
           onChange={event => {
             setFilterError('')
             setFilters(previous => ({ ...previous, from: event.target.value }))
           }} />
       </label>
-      <label htmlFor="movement-to">Đến (UTC, không gồm)
+      <label htmlFor="movement-to">Đến trước (giờ Việt Nam)
         <input id="movement-to" type="datetime-local" value={filters.to}
           aria-invalid={filterError?.field === 'to' || undefined}
           aria-describedby={filterError?.field === 'to' ? 'movement-filter-error' : undefined}
@@ -214,7 +223,7 @@ function Movements({ client, permissions }) {
               <td>{formatQuantity(row.quantityDelta)}</td>
               <td>{formatQuantity(row.quantityAfter)}</td>
               <td>
-                {movementSource(row) || `Đảo movement #${row.reversalOfTransactionId}`}
+                {movementSource(row) || (row.reversalOfTransactionId ? `Đảo biến động #${row.reversalOfTransactionId}` : '—')}
                 {row.reversalReason && <span className="inventory-secondary">Lý do: {row.reversalReason}</span>}
                 {row.note && <span className="inventory-secondary">Ghi chú: {row.note}</span>}
               </td>
@@ -222,13 +231,13 @@ function Movements({ client, permissions }) {
             </tr>)}</tbody>
           </table>
         </div>
-        <RecordPagination result={data} noun="movement"
+        <RecordPagination result={data} noun="biến động"
           onPage={page => setQuery(previous => ({ ...previous, page }))} />
       </>)}
   </>
 }
 
-export function InventoryPage({ permissions = [], client = inventoryClient }) {
+export function InventoryPage({ permissions = [], client = inventoryClient, productsApi = productClient }) {
   const canReadBalances = permissions.includes('INVENTORY_READ')
   const canReadMovements = permissions.includes('INVENTORY_LEDGER_READ')
   const [tab, setTab] = useState('balances')
@@ -265,7 +274,7 @@ export function InventoryPage({ permissions = [], client = inventoryClient }) {
         aria-labelledby={activeTab === 'balances' ? 'inventory-tab-balances' : 'inventory-tab-movements'}>
         {activeTab === 'balances'
           ? <Balances client={client} permissions={permissions} />
-          : <Movements client={client} permissions={permissions} />}
+          : <Movements client={client} permissions={permissions} productsApi={productsApi} />}
       </section>
     </Card>
   </section>

@@ -89,7 +89,7 @@ test('the proposal picker can reach pending stocktakes on later pages', async ()
     permissions: ['ADJUSTMENT_READ', 'ADJUSTMENT_PROPOSE'], currentUserId: '10', client, stocktakesApi,
   })))
   const button = label => [...container.querySelectorAll('button')].find(node => node.textContent.includes(label))
-  await click(button('Tạo proposal từ kiểm kê'))
+  await click(button('Tạo phiếu điều chỉnh'))
   assert.equal(container.querySelector('option[value="69"]'), null)
   await click(button('Trang sau'))
   assert.equal(container.querySelector('option[value="70"]').textContent, 'ST-70')

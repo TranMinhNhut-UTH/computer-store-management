@@ -26,11 +26,26 @@ test('Warehouse dashboard shows stocktake and own adjustment counts',async()=>{
  await render(Dashboard,{permissions:['PURCHASE_READ','STOCKTAKE_READ','ADJUSTMENT_READ'],clients})
  assert.deepEqual(calls,['/api/v1/dashboard/open-stocktakes','/api/v1/dashboard/my-adjustments'])
  assert.match(container.textContent,/Kiểm kê đang mở\s*3/)
- assert.match(container.textContent,/Adjustment của tôi\s*2/)
+ assert.match(container.textContent,/Đề xuất điều chỉnh của tôi\s*2/)
  assert.equal([...container.querySelectorAll('button')].filter(node=>node.textContent==='Mở danh sách').length,2)
 })
+test('Manager dashboard charts exact order counts and distinguishes an unavailable status', async () => {
+ const clients = {
+  reports: { async getRevenue() { return { summary: { netRevenue: '345000' } } } },
+  sales: { async list({ status }) {
+   if (status === 'CANCELLED') throw { status: 503 }
+   return { ...page, totalElements: status === 'DRAFT' ? 1200 : 2 }
+  } },
+ }
+ await render(Dashboard, { permissions: ['REPORT_REVENUE_READ', 'REPORT_SALES_READ', 'SALE_READ'], clients })
+ const chart = container.querySelector('.dashboard-order-chart')
+ assert.equal(chart.querySelector('meter[aria-label="Đơn nháp"]').value, 1200)
+ assert.match(chart.textContent, /1\.200/)
+ assert.match(chart.textContent, /Đơn đã hủyKhông tải được/)
+ assert.equal(chart.querySelector('meter[aria-label="Đơn đã hủy"]'), null)
+})
 test('Reactivate requires server capability and explicit confirmation',async()=>{
- let writes=0;const record={id:'4',active:false,code:'TEST'};const client={async reactivate(id){assert.equal(id,'4');writes++}};await render(ReactivateAction,{record,allowed:false,client,onDone(){}});assert.equal(container.textContent,'');await render(ReactivateAction,{record,allowed:true,client,onDone(){}});await click(button('Sử dụng lại'));assert.equal(writes,0);await click(button('Xác nhận sử dụng lại'));assert.equal(writes,1)
+ let writes=0;const record={id:'4',active:false,code:'TEST'};const client={async reactivate(id){assert.equal(id,'4');writes++}};await render(ReactivateAction,{record,allowed:false,client,onDone(){}});assert.equal(container.textContent,'');await render(ReactivateAction,{record,allowed:true,client,onDone(){}});await click(button('Kích hoạt lại'));assert.equal(writes,0);await click(button('Xác nhận kích hoạt lại'));assert.equal(writes,1)
 })
 test('Multi-line draft failure resumes existing document and reconciles committed lines',async()=>{
  const products=[{id:'1',sku:'A',name:'Sản phẩm A',sellingPrice:'9007199254740993'},{id:'2',sku:'B',name:'Sản phẩm B',sellingPrice:'100'}];let creates=0,fail=true;let draft={id:'90',orderNo:'SAL-TEST',status:'DRAFT',items:[],totalAmount:'0',createdBy:'sales',createdAt:'2026-12-08T00:00:00Z',allowedActions:['SALE_UPDATE']};const client={async list(){return {...page,allowedActions:['SALE_CREATE']}},async create(){creates++;return draft},async detail(){return draft},async addItem(id,line){if(line.productId==='2'&&fail){fail=false;throw {status:409}}draft={...draft,items:[...draft.items,{id:line.productId,productId:line.productId,sku:line.productId,productName:'Test',quantity:line.quantity,unitPrice:'100',lineTotal:'100'}]};return draft}};await render(SalesPage,{permissions:['SALE_CREATE'],client,customersApi:{async list(){return page}},productsApi:{async list(){return {...page,items:products,totalElements:2,totalPages:1}}}});await click(button('Tạo đơn bán'));await choose('Sản phẩm','1');await click(button('Thêm vào đơn nháp'));await choose('Sản phẩm','2');await click(button('Thêm vào đơn nháp'));assert.match(container.textContent,/9\.007\.199\.254\.741\.093/);await click(button('Tạo đơn nháp'));assert.equal(creates,1);assert.equal(draft.items.length,1);assert.match(container.textContent,/Thử lại đối chiếu/);await click(button('Tạo đơn nháp'));assert.equal(creates,1);assert.equal(draft.items.length,2);assert.ok(container.querySelector('.sales-workspace'));assert.equal(container.querySelector('dialog'),null)

@@ -50,7 +50,7 @@ async function fill(name, value) {
   const node = container.querySelector('dialog [name="' + name + '"]')
   await act(async () => {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value').set.call(node, value)
-    node.dispatchEvent(new window.Event('input', { bubbles: true }))
+    node.dispatchEvent(new window.Event(node.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
   })
 }
 async function submit() {
@@ -85,7 +85,7 @@ test('staff creation validates field errors and clears the password after a serv
   await fill('confirmPassword','fixture input')
   await fill('email','new.employee@example.test')
   await fill('phone','0900000000')
-  await click(container.querySelector('[value=MANAGER]'))
+  await fill('roles', 'MANAGER')
   await submit()
   assert.deepEqual(calls[0][1].roles, ['MANAGER'])
   assert.equal(container.querySelector('[name=password]').value, '')
@@ -101,7 +101,7 @@ test('editing, role assignment and lock confirmation are separate commands', asy
   await submit()
   assert.equal(calls.find(([kind]) => kind === 'update')[2].fullName, 'Đã sửa')
   await click(labelled('Vai trò của staff.one'))
-  await click(container.querySelector('[value=MANAGER]'))
+  await fill('roles', 'MANAGER')
   await submit()
   assert.deepEqual(calls.find(([kind]) => kind === 'roles'), ['roles', employee.id, ['MANAGER']])
   await click(labelled('Khóa staff.one'))
@@ -136,7 +136,7 @@ test('self lock is hidden and the administrator role cannot be unchecked for the
   await render(employee.id)
   assert.equal(labelled('Khóa staff.one'), undefined)
   await click(labelled('Vai trò của staff.one'))
-  assert.equal(container.querySelector('[value=ADMIN]').checked, true)
+  assert.equal(container.querySelector('select[name=roles]').value, 'ADMIN')
   assert.equal(container.querySelector('[value=MANAGER]').disabled, true)
 })
 

@@ -47,8 +47,8 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove() })
 after(async () => { await server.close(); dom.window.close() })
 
-async function render(permissions = ['INVENTORY_READ', 'INVENTORY_LEDGER_READ']) {
-  await act(async () => root.render(createElement(InventoryPage, { permissions, client })))
+async function render(permissions = ['INVENTORY_READ', 'INVENTORY_LEDGER_READ'], productsApi) {
+  await act(async () => root.render(createElement(InventoryPage, { permissions, client, productsApi })))
 }
 
 async function click(element) {
@@ -88,7 +88,7 @@ test('movement filters apply together and display source with local timestamp', 
   await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Lọc lịch sử'))
 
   assert.deepEqual(calls.at(-1), ['movements', {
-    page: 0, productId: '42', type: 'PURCHASE_IN', from: '2026-11-01T00:00', to: '2026-12-01T00:00', direction: 'DESC',
+    page: 0, productId: '42', type: 'PURCHASE_IN', from: '2026-10-31T17:00:00.000', to: '2026-11-30T17:00:00.000', direction: 'DESC',
   }])
 })
 
@@ -105,6 +105,26 @@ test('movement sort resets pagination and retains applied filters', async () => 
   assert.deepEqual(calls.at(-1), ['movements', {
     page: 0, productId: '', type: 'PURCHASE_IN', from: '', to: '', direction: 'ASC',
   }])
+})
+
+test('movement product search includes inactive items and submits only their IDs', async () => {
+  const lookups = []
+  const productsApi = { async list(query) {
+    lookups.push(query)
+    return { items: [{ id: '42', sku: 'CPU-42', name: 'CPU', active: false }], totalPages: 1 }
+  } }
+  await render(['INVENTORY_LEDGER_READ', 'PRODUCT_READ'], productsApi)
+  await click(container.querySelector('.csm-selector > button'))
+  const search = container.querySelector('[role=combobox]')
+  await change('[role=combobox]', 'CPU-42')
+  await act(async () => search.dispatchEvent(new window.KeyboardEvent('keydown', {
+    key: 'Enter', bubbles: true, cancelable: true,
+  })))
+  assert.deepEqual(lookups.at(-1), { q: 'CPU-42', active: '', page: 0, size: 20 })
+  await click(container.querySelector('[role=option][data-value="42"]'))
+  await click(container.querySelector('.inventory-movement-filters button[type=submit]'))
+  assert.equal(calls.at(-1)[1].productId, '42')
+  assert.equal(calls.at(-1)[1].direction, 'DESC')
 })
 
 test('movement filters reject IDs beyond the backend range before requesting', async () => {
@@ -142,7 +162,7 @@ test('movement rows show reversal details in readable language', async () => {
   await click(container.querySelector('#inventory-tab-movements'))
 
   const row = container.querySelector('tbody')
-  assert.match(row.textContent, /Đảo movement #89/)
+  assert.match(row.textContent, /Đảo biến động #89/)
   assert.match(row.textContent, /Lý do: Đơn bị hủy/)
   assert.match(row.textContent, /Ghi chú: Đã kiểm tra/)
 })

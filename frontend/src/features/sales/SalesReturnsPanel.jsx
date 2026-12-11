@@ -1,3 +1,4 @@
+import { RequiredMark } from '../../components/ui/TextInput.jsx'
 import { DocumentCode } from '../../components/ui/DocumentCode.jsx'
 import { formatVnd } from '../../format/display.js'
 import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
@@ -136,7 +137,7 @@ export function SalesReturnsPanel({ order, permissions = [], client = salesRetur
         }}>Tạo phiếu trả hàng</Button>}
       </>}
       {mode === 'create' && <form onSubmit={save}>
-        <label className="csm-field">Lý do trả hàng
+        <label className="csm-field">Lý do trả hàng<RequiredMark />
           <textarea required maxLength={500} value={reason} disabled={loading}
             onChange={event => setReason(event.target.value)} />
         </label>
@@ -200,11 +201,11 @@ export function SalesReturnsPanel({ order, permissions = [], client = salesRetur
             </option>)}
           </select>
         </label>
-        <label className="csm-field">Số lượng trả
+        <label className="csm-field">Số lượng trả<RequiredMark />
           <input required inputMode="numeric" value={line.quantity} disabled={loading}
             onChange={event => setLine({ ...line, quantity: event.target.value })} />
         </label>
-        <label className="csm-field">Số lượng nhập kho
+        <label className="csm-field">Số lượng nhập kho<RequiredMark />
           <input required inputMode="numeric" value={line.restockQuantity} disabled={loading}
             onChange={event => setLine({ ...line, restockQuantity: event.target.value })} />
         </label>
@@ -213,7 +214,7 @@ export function SalesReturnsPanel({ order, permissions = [], client = salesRetur
           <Button type="submit" loading={loading} disabled={!line.salesOrderItemId}>Lưu dòng</Button></footer>
       </form>}
       {mode === 'edit-reason' && <form onSubmit={save}>
-        <label className="csm-field">Lý do trả hàng
+        <label className="csm-field">Lý do trả hàng<RequiredMark />
           <textarea required maxLength={500} value={reason} disabled={loading}
             onChange={event => setReason(event.target.value)} />
         </label>
@@ -221,7 +222,7 @@ export function SalesReturnsPanel({ order, permissions = [], client = salesRetur
           <Button type="submit" loading={loading}>Lưu lý do</Button></footer>
       </form>}
       {mode === 'cancel' && <form onSubmit={save}>
-        <label className="csm-field">Lý do hủy phiếu
+        <label className="csm-field">Lý do hủy phiếu<RequiredMark />
           <textarea required maxLength={500} value={cancelReason} disabled={loading}
             onChange={event => setCancelReason(event.target.value)} />
         </label>

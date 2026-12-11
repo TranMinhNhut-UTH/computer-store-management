@@ -158,7 +158,7 @@ export function SupplierPage({ client = supplierClient }) {
               <td><div className="category-row-actions">
                 <Button variant="secondary" aria-label={`Xem ${item.code}`} onClick={() => open('detail', item.id)}>Xem</Button>
                 {allowed('edit') && <Button variant="secondary" aria-label={`Sửa ${item.code}`} onClick={() => open('edit', item.id)}>Sửa</Button>}
-                <ReactivateAction onBegin={()=>setNotice('')} record={item} allowed={result?.allowedActions?.includes('SUPPLIER_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã sử dụng lại hồ sơ, giữ nguyên lịch sử.');setReload(v=>v+1)}} />
+                <ReactivateAction onBegin={()=>setNotice('')} record={item} allowed={result?.allowedActions?.includes('SUPPLIER_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã kích hoạt lại hồ sơ, giữ nguyên lịch sử.');setReload(v=>v+1)}} />
                 {item.active && allowed('deactivate') && <Button variant="secondary" className="category-deactivate"
                   aria-label={`Ngừng sử dụng ${item.code}`} onClick={() => open('deactivate', item.id)}>Ngừng sử dụng</Button>}
               </div></td>

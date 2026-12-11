@@ -10,7 +10,7 @@ import { PageHeader } from '../../components/ui/PageHeader.jsx'
 import { RecordFilters } from '../../components/ui/RecordFilters.jsx'
 import { RecordPagination } from '../../components/ui/RecordPagination.jsx'
 import { StatusBadge } from '../../components/ui/StatusBadge.jsx'
-import { TextInput } from '../../components/ui/TextInput.jsx'
+import { RequiredMark, TextInput } from '../../components/ui/TextInput.jsx'
 import { CategoryDialog } from '../categories/CategoryDialog.jsx'
 import { formatVietnameseDate } from '../../format/vietnameseDate.js'
 import '../categories/categories.css'
@@ -73,7 +73,6 @@ function validate(action, values, original) {
 }
 
 export function StaffPage({ client = staffClient, currentUserId }) {
-  const [showPassword, setShowPassword] = useState(false)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState({ q: '', active: '', page: 0 })
   const [refresh, setRefresh] = useState(0)
@@ -251,29 +250,33 @@ export function StaffPage({ client = staffClient, currentUserId }) {
       {(action === 'create' || (action !== 'view' && item)) && <form ref={form} onSubmit={submit} noValidate aria-busy={saving}>
         {action === 'lock' || action === 'unlock'
           ? <p>{action === 'lock' ? 'Khóa' : 'Mở khóa'} tài khoản <strong>{item.username}</strong>? Lịch sử giao dịch vẫn được lưu.</p>
-          : <fieldset disabled={saving}>
+          : <fieldset className="staff-form-fields" disabled={saving}>
             {action === 'create' && field('username', 'Tên đăng nhập', { required: true, maxLength: 100, autoComplete: 'off', 'data-initial-focus': true })}
             {profileForm && <>
               {field('fullName', 'Họ tên', { required: true, maxLength: 150, 'data-initial-focus': action === 'edit' || undefined })}
               {field('email', 'Email', { type: 'email', maxLength: 254, required: action === 'create' || Boolean(item?.email) })}
               {field('phone', 'Điện thoại', { type: 'tel', maxLength: 30, required: action === 'create' || Boolean(item?.phone) })}
             </>}
-            {action === 'create' && <>{field('password', 'Mật khẩu ban đầu', { required: true, type: showPassword ? 'text' : 'password', autoComplete: 'new-password' })}
-              {field('confirmPassword', 'Xác nhận mật khẩu', { required: true, type: showPassword ? 'text' : 'password', autoComplete: 'new-password' })}
-              <Button variant="secondary" onClick={() => setShowPassword(v => !v)}>{showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}</Button></>}
-            {roleForm && <fieldset className="staff-roles" aria-describedby={fields.roles ? 'staff-roles-error' : undefined}>
-              <legend>Vai trò (chọn một)</legend>
-              {staffRoles.map((role, index) => <label key={role}>
-                <input className="staff-role-option-input" type="radio" name="roles" value={role} checked={values.roles.includes(role)}
-                  disabled={selfAdmin && role !== 'ADMIN'} data-initial-focus={action === 'roles' && index === (selfAdmin ? 1 : 0) || undefined}
-                  onChange={event => {
-                    setValues({ ...values, roles: [role] })
-                    setFields(previous => ({ ...previous, roles: undefined }))
-                  }} />
-                <span>{roleLabels[role]}</span>
-              </label>)}
+            {action === 'create' && <>{field('password', 'Mật khẩu ban đầu', { required: true, type: 'password', autoComplete: 'new-password' })}
+              {field('confirmPassword', 'Xác nhận mật khẩu', { required: true, type: 'password', autoComplete: 'new-password' })}
+              </>}
+            {roleForm && <div className="csm-field">
+              <label htmlFor="staff-role">Vai trò<RequiredMark /></label>
+              <select id="staff-role" name="roles" required value={values.roles[0] ?? ''}
+                aria-invalid={Boolean(fields.roles) || undefined}
+                aria-describedby={fields.roles ? 'staff-roles-error' : undefined}
+                data-initial-focus={action === 'roles' || undefined}
+                onChange={event => {
+                  const role = event.target.value
+                  setValues(previous => ({ ...previous, roles: role ? [role] : [] }))
+                  setFields(previous => ({ ...previous, roles: undefined }))
+                }}>
+                <option value="" disabled>Chọn một vai trò</option>
+                {staffRoles.map(role => <option key={role} value={role}
+                  disabled={selfAdmin && role !== 'ADMIN'}>{roleLabels[role]}</option>)}
+              </select>
               {fields.roles && <p id="staff-roles-error" className="csm-field-error">{fields.roles}</p>}
-            </fieldset>}
+            </div>}
           </fieldset>}
         <footer>
           <Button variant="secondary" disabled={saving} data-initial-focus={action === 'lock' || action === 'unlock' || undefined}

@@ -25,18 +25,19 @@ button {
 }
 button:not(:disabled):active { transform: translateY(1px); }
 button:disabled { cursor: not-allowed; }
-input, select, textarea {
+input:where(:not([type=checkbox], [type=radio])), select, textarea {
   color: var(--csm-text);
   background: var(--csm-input-bg);
   border: 1px solid var(--csm-input-border);
   border-radius: var(--csm-radius-control);
-  min-height: 44px;
+  min-height: var(--csm-control-height);
   padding: var(--csm-space-2) var(--csm-space-3);
   transition: border-color var(--csm-transition), box-shadow var(--csm-transition), background-color var(--csm-transition);
 }
-input:not(:disabled):hover, select:not(:disabled):hover, textarea:not(:disabled):hover {
+input:not(:disabled, [type=checkbox], [type=radio]):hover, select:not(:disabled):hover, textarea:not(:disabled):hover {
   border-color: var(--csm-text);
 }
+input:is([type=checkbox], [type=radio]) { inline-size: 1rem; block-size: 1rem; accent-color: var(--csm-primary); }
 .theme-toggle {
   display: inline-flex;
   align-items: center;

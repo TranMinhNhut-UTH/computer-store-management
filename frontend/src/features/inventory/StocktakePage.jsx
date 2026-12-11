@@ -1,3 +1,4 @@
+import { RequiredMark } from '../../components/ui/TextInput.jsx'
 import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useState } from 'react'
 import { stocktakeClient } from '../../api/stocktakes.js'
@@ -97,7 +98,7 @@ export function StocktakePage({ permissions = [], client = stocktakeClient, prod
       </>}
       {creating && <form className="purchase-line" onSubmit={submitStart}>
         <h2>Bắt đầu kiểm kê</h2>
-        <label>Số phiếu<input required maxLength={40} value={documentNo} onChange={event => setDocumentNo(event.target.value)} /></label>
+        <label>Số phiếu<RequiredMark /><input required maxLength={40} value={documentNo} onChange={event => setDocumentNo(event.target.value)} /></label>
         <label>Ghi chú<textarea maxLength={1000} value={notes} onChange={event => setNotes(event.target.value)} /></label>
         <h3>Chọn sản phẩm có tồn kho</h3>
         {!productPage && <LoadingState label="Đang tải sản phẩm…" />}
@@ -110,7 +111,7 @@ export function StocktakePage({ permissions = [], client = stocktakeClient, prod
           try { setProductPage(await productsApi.list({ active: 'true', page: next, size: 100 })) }
           catch (error) { setFailure(error) }
         }} />}
-        <footer><Button type="submit" loading={saving} disabled={!selected.length}>Chụp snapshot</Button>
+        <footer><Button type="submit" loading={saving} disabled={!selected.length}>Bắt đầu kiểm kê</Button>
           <Button variant="secondary" onClick={() => setCreating(false)}>Đóng</Button></footer>
       </form>}
       {detail && <div className="purchase-lines">
@@ -118,7 +119,7 @@ export function StocktakePage({ permissions = [], client = stocktakeClient, prod
           <h2>{detail.stocktakeNo} · {statusLabel[detail.status]}</h2></div>
         <p>Người bắt đầu: {detail.performedBy}</p>
         <div className="inventory-table-region" role="region" aria-label="Dòng kiểm kê" tabIndex={0}>
-          <table className="inventory-table"><thead><tr><th>SKU / sản phẩm</th><th>Tồn snapshot</th><th>Đếm thực tế</th><th>Variance</th><th>Trạng thái SKU</th><th></th></tr></thead>
+          <table className="inventory-table"><thead><tr><th>SKU / sản phẩm</th><th>Tồn lúc kiểm kê</th><th>Đếm thực tế</th><th>Chênh lệch</th><th>Trạng thái SKU</th><th></th></tr></thead>
             <tbody>{detail.items.map(item => <tr key={item.id}><th scope="row">{item.sku}<span className="inventory-secondary">{item.productName}</span></th>
               <td>{item.systemQuantity}</td><td>{item.countedQuantity ?? '—'}</td><td>{item.variance ?? '—'}</td>
               <td>{restrictionLabel[item.restrictionStatus]}</td><td>{canCount && detail.status === 'IN_PROGRESS' && item.countedQuantity === null
@@ -128,7 +129,7 @@ export function StocktakePage({ permissions = [], client = stocktakeClient, prod
                   <Button type="submit" loading={saving}>Ghi số đếm</Button>
                 </form>}</td></tr>)}</tbody></table>
         </div>
-        {detail.status === 'PENDING_APPROVAL' && <p className="inventory-warning">Các SKU có variance vẫn bị khóa cho đến khi proposal được xử lý.</p>}
+        {detail.status === 'PENDING_APPROVAL' && <p className="inventory-warning">SKU có chênh lệch vẫn bị khóa cho đến khi phiếu điều chỉnh được xử lý.</p>}
       </div>}
     </Card>
   </section>
