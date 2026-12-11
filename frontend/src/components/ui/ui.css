@@ -326,3 +326,10 @@
   .csm-button { min-height: 38px; padding-inline: var(--csm-space-3); }
   .csm-card { padding: var(--csm-space-4); }
 }
+
+.csm-quantity-positive { color: var(--csm-success); font-weight: 650; }
+.csm-quantity-negative { color: var(--csm-error); font-weight: 650; }
+:is(.category-filters, .purchase-filters, .sales-filters, .reports-movement-filters) :is(input, select, button) {
+  min-height: var(--csm-control-height);
+}
+.csm-date-format { font-size: .75rem; font-weight: 400; color: var(--csm-muted); }

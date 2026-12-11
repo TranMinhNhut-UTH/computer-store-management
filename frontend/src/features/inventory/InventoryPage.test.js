@@ -34,7 +34,7 @@ beforeEach(() => {
       return {
         items: [{ id: '90', productId: '42', sku: 'CPU-42', productName: 'CPU', transactionType: 'PURCHASE_IN',
           quantityDelta: '10', quantityAfter: '15', occurredAt: '2026-11-27T01:00:00Z', recordedBy: 'warehouse',
-          sourceType: 'PURCHASE_ITEM', sourceId: '17', reversalOfTransactionId: null, reversalReason: null,
+          sourceType: 'PURCHASE_ITEM', sourceId: '17', sourceDocumentNo: 'PUR-001', reversalOfTransactionId: null, reversalReason: null,
           note: null, createdAt: '2026-11-27T01:00:00Z' }],
         page: query.page, size: 20, totalElements: 1, totalPages: 1,
       }
@@ -75,11 +75,47 @@ test('balance tab formats exact quantities and filters low/out stock', async () 
   assert.deepEqual(calls.at(-1), ['balances', { page: 0, filter: 'LOW' }])
 })
 
+test('balance search uses only INVENTORY_READ and resets paging with the selected filter', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const getBalances = client.getBalances
+  client.getBalances = async query => ({ ...await getBalances(query), totalElements: 21, totalPages: 2 })
+  await render(['INVENTORY_READ'])
+  await act(async () => container.querySelector('.category-pagination button:last-child').click())
+  assert.equal(calls.at(-1)[1].page, 1)
+  await change('#inventory-balance-search', 'CPU-42')
+  await act(async () => t.mock.timers.tick(250))
+  assert.deepEqual(calls.at(-1), ['balances', { page: 0, filter: 'ALL', q: 'CPU-42' }])
+  await change('#inventory-balance-filter', 'OUT')
+  assert.deepEqual(calls.at(-1), ['balances', { page: 0, filter: 'OUT', q: 'CPU-42' }])
+  assert.equal(container.querySelector('#inventory-tab-movements'), null)
+  t.mock.timers.reset()
+})
+
+test('a late balance result cannot replace the current search', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const pending = []
+  client.getBalances = (query, { signal }) => new Promise(resolve => pending.push({ query, signal, resolve }))
+  const result = sku => ({
+    page: 0, size: 20, totalElements: 1, totalPages: 1,
+    items: [{ productId: '42', sku, productName: sku, quantityOnHand: '0', minStockLevel: '1', stockStatus: 'OUT_OF_STOCK' }],
+  })
+  await render(['INVENTORY_READ'])
+  await change('#inventory-balance-search', 'new')
+  await act(async () => t.mock.timers.tick(250))
+  assert.equal(pending[0].signal.aborted, true)
+  assert.equal(pending[1].query.q, 'new')
+  await act(async () => pending[1].resolve(result('NEW-SKU')))
+  await act(async () => pending[0].resolve(result('OLD-SKU')))
+  assert.match(container.querySelector('tbody').textContent, /NEW-SKU/)
+  assert.doesNotMatch(container.textContent, /OLD-SKU/)
+  t.mock.timers.reset()
+})
+
 test('movement filters apply together and display source with local timestamp', async () => {
   await render()
   await click(container.querySelector('#inventory-tab-movements'))
   assert.match(container.querySelector('tbody').textContent, /27\/11\/2026/)
-  assert.match(container.querySelector('tbody').textContent, /Phiếu nhập #17/)
+  assert.match(container.querySelector('tbody').textContent, /Phiếu nhập · PUR-001/)
 
   await change('#movement-product', '42')
   await change('#movement-type', 'PURCHASE_IN')
@@ -150,6 +186,7 @@ test('movement rows show reversal details in readable language', async () => {
         items: [{
           ...data.items[0],
           sourceType: 'REVERSAL',
+          sourceDocumentNo: null,
           sourceId: '89',
           reversalOfTransactionId: '89',
           reversalReason: 'Đơn bị hủy',

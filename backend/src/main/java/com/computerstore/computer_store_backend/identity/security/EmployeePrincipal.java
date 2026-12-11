@@ -15,19 +15,25 @@ public final class EmployeePrincipal implements UserDetails, CredentialsContaine
     @Serial private static final long serialVersionUID = 1L;
     private final Long userId;
     private final String username;
+    private final String fullName;
     private final boolean enabled;
     private final Long sessionVersion;
     private final EmployeeSessionLifetime sessionLifetime;
     private transient String passwordHash;
 
     EmployeePrincipal(Long userId, String username, String passwordHash, boolean enabled, long sessionVersion) {
-        this(userId, username, passwordHash, enabled, sessionVersion, null);
+        this(userId, username, null, passwordHash, enabled, sessionVersion, null);
     }
 
-    private EmployeePrincipal(Long userId, String username, String passwordHash, boolean enabled, long sessionVersion,
+    EmployeePrincipal(Long userId, String username, String fullName, String passwordHash, boolean enabled, long sessionVersion) {
+        this(userId, username, fullName, passwordHash, enabled, sessionVersion, null);
+    }
+
+    private EmployeePrincipal(Long userId, String username, String fullName, String passwordHash, boolean enabled, long sessionVersion,
             EmployeeSessionLifetime sessionLifetime) {
         this.userId = Objects.requireNonNull(userId);
         this.username = Objects.requireNonNull(username);
+        this.fullName = fullName;
         this.passwordHash = passwordHash;
         this.enabled = enabled;
         this.sessionVersion = sessionVersion;
@@ -35,13 +41,14 @@ public final class EmployeePrincipal implements UserDetails, CredentialsContaine
     }
 
     EmployeePrincipal forSession(Instant authenticatedAt) {
-        return new EmployeePrincipal(userId, username, null, enabled, sessionVersion,
+        return new EmployeePrincipal(userId, username, fullName, null, enabled, sessionVersion,
                 new EmployeeSessionLifetime(authenticatedAt));
     }
 
     EmployeeSessionLifetime sessionLifetime() { return sessionLifetime; }
 
     public Long getUserId() { return userId; }
+    public String getFullName() { return fullName; }
     @Override public String getUsername() { return username; }
     @Override @JsonIgnore public String getPassword() { return passwordHash; }
     @Override public boolean isEnabled() { return enabled; }

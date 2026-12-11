@@ -1,3 +1,4 @@
+import { DateFormatHint } from '../../components/ui/TextInput.jsx'
 import { SearchSelect } from '../../components/ui/SearchSelect.jsx'
 import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
@@ -169,9 +170,9 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
         <label>Trạng thái<select name="status" value={query.status} onChange={event => setQuery({ ...query, status: event.target.value, page: 0 })}>
           <option value="">Tất cả</option>{Object.entries(labels).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
         </select></label>
-        <label>Từ (giờ Việt Nam)<input name="from" type="datetime-local" value={query.from}
+        <label>Từ (giờ Việt Nam)<DateFormatHint /><input name="from" type="datetime-local" value={query.from}
           onChange={event => setQuery({ ...query, from: event.target.value, page: 0 })} /></label>
-        <label>Đến trước (giờ Việt Nam)<input name="to" type="datetime-local" value={query.to}
+        <label>Đến trước (giờ Việt Nam)<DateFormatHint /><input name="to" type="datetime-local" value={query.to}
           onChange={event => setQuery({ ...query, to: event.target.value, page: 0 })} /></label>
       </form>
       {!ready ? <LoadingState label="Đang tải phiếu nhập…" />

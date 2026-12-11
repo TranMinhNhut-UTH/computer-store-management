@@ -65,7 +65,7 @@ function quickLinksFor(permissions) {
     links.push({ target: 'purchases', label: 'Phiếu nhập hàng' })
   }
   if (permissions.includes('INVENTORY_READ')) {
-    links.push({ target: 'inventory', label: 'Tồn kho và biến động' })
+    links.push({ target: 'inventory', label: permissions.includes('INVENTORY_LEDGER_READ') ? 'Tồn kho và biến động' : 'Xem tồn kho' })
   }
   if (permissions.includes('STOCKTAKE_READ') || permissions.includes('STOCKTAKE_CREATE')) {
     links.push({ target: 'stocktake', label: 'Kiểm kê tồn kho' })
@@ -111,10 +111,11 @@ function OrderStatusChart({ rows }) {
   const max = Math.max(1, ...rows.map(([, , , , count]) => count ?? 0))
   return <Card className="dashboard-order-chart" aria-labelledby="dashboard-order-chart-title">
     <h2 id="dashboard-order-chart-title">Đơn bán theo trạng thái</h2>
+    <p className="csm-muted dashboard-order-period">Toàn thời gian · trong phạm vi tài khoản</p>
     <ul>{rows.map(([label, value, , , count]) => <li key={label}>
       <span>{label}</span>
       {count == null ? <span className="csm-muted">{value}</span> : <>
-        <meter aria-label={label} min={0} max={max} value={count} />
+        <meter data-status={Object.keys(statusLabels).find(key => statusLabels[key] === label)} aria-label={label} min={0} max={max} value={count} />
         <strong>{value}</strong>
       </>}
     </li>)}</ul>
@@ -146,7 +147,7 @@ export function DashboardPage({ permissions = [], overviewAccess, clients = defa
     }
     if (permissions.includes('ROLE_READ') && permissions.includes('PERMISSION_READ')) {
       add('Phân bố vai trò', clients.directory.read(options),
-        value => value.roles.map(role => [role.name, role.memberCount]),
+        value => value.roles.map(role => [({ ADMIN: 'Quản trị viên', MANAGER: 'Quản lý', SALES_STAFF: 'Nhân viên bán hàng', WAREHOUSE_STAFF: 'Nhân viên kho' })[role.code] ?? role.name, role.memberCount]),
         'Số nhân viên theo vai trò')
     }
     if (overviewAccess === true) {
@@ -163,7 +164,7 @@ export function DashboardPage({ permissions = [], overviewAccess, clients = defa
     }
     if (permissions.includes('PAYMENT_READ')) {
       add('Còn phải thu', clients.request('/api/v1/dashboard/debt', options),
-        value => formatVnd(value.outstandingAmount), 'Số dư các đơn trong phạm vi của bạn')
+        value => formatVnd(value.outstandingAmount), 'Số dư hiện tại trong phạm vi tài khoản')
     }
     if (permissions.includes('ADJUSTMENT_APPROVE') && permissions.includes('ADJUSTMENT_READ')) {
       add('Điều chỉnh chờ duyệt', clients.request('/api/v1/dashboard/pending-adjustments', options),
@@ -172,7 +173,7 @@ export function DashboardPage({ permissions = [], overviewAccess, clients = defa
     if (permissions.includes('SALE_READ')) {
       for (const status of Object.keys(statusLabels)) {
         add(statusLabels[status], clients.sales.list({ status, size: 1 }, options),
-          value => formatQuantity(value.totalElements), 'Số đơn theo trạng thái', undefined, value => value.totalElements)
+          value => formatQuantity(value.totalElements), 'Toàn thời gian trong phạm vi tài khoản', undefined, value => value.totalElements)
       }
     }
     if (permissions.includes('RETURN_READ')) {

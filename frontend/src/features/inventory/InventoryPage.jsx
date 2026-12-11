@@ -1,3 +1,4 @@
+import { DateFormatHint } from '../../components/ui/TextInput.jsx'
 import { SearchSelect } from '../../components/ui/SearchSelect.jsx'
 import { productClient } from '../../api/products.js'
 import { vietnamLocalToUtc } from '../../format/display.js'
@@ -45,20 +46,28 @@ function formatQuantity(value) {
 }
 
 function movementSource(row) {
-  if (row.sourceType === 'REVERSAL') return `Đảo biến động #${row.sourceId}`
+  if (row.sourceType === 'REVERSAL') return row.sourceDocumentNo ? `Đảo xuất bán · ${row.sourceDocumentNo}` : `Đảo biến động #${row.sourceId}`
   const labels = {
     PURCHASE_ITEM: 'Phiếu nhập',
     SALES_ORDER_ITEM: 'Đơn bán',
     SALES_RETURN_ITEM: 'Phiếu trả hàng',
     INVENTORY_ADJUSTMENT_ITEM: 'Phiếu điều chỉnh',
   }
-  return row.sourceType ? `${labels[row.sourceType] ?? row.sourceType} #${row.sourceId}` : ''
+  return labels[row.sourceType] ? `${labels[row.sourceType]} · ${row.sourceDocumentNo || 'dòng #' + row.sourceId}` : ''
 }
 
 function Balances({ client, permissions }) {
   const [query, setQuery] = useState({ page: 0, filter: 'ALL' })
+  const [search, setSearch] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const q = search.trim()
+      setQuery(previous => q === (previous.q ?? '') ? previous : { ...previous, q, page: 0 })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [search])
   const [settled, setSettled] = useState(null)
-  const current = settled?.query === query ? settled : null
+  const current = settled?.query === query && search.trim() === (query.q ?? '') ? settled : null
   const allowed = permissions.includes('INVENTORY_READ')
 
   useEffect(() => {
@@ -77,9 +86,13 @@ function Balances({ client, permissions }) {
   const selected = balanceFilters[query.filter]
   return <>
     <div className="inventory-filters">
+      <label htmlFor="inventory-balance-search">Tìm SKU hoặc tên sản phẩm
+        <input id="inventory-balance-search" type="search" maxLength={150} value={search}
+          onChange={event => setSearch(event.target.value)} />
+      </label>
       <label htmlFor="inventory-balance-filter">Lọc tồn kho
         <select id="inventory-balance-filter" value={query.filter}
-          onChange={event => setQuery({ page: 0, filter: event.target.value })}>
+          onChange={event => setQuery({ ...(search.trim() ? { q: search.trim() } : {}), page: 0, filter: event.target.value })}>
           {Object.entries(balanceFilters).map(([value, filter]) =>
             <option key={value} value={value}>{filter.label}</option>)}
         </select>
@@ -89,7 +102,7 @@ function Balances({ client, permissions }) {
     {error && <ListError status={error.status} onRetry={() => setQuery({ ...query })}
       message={errorMessage(error.status, 'Không thể tải số dư tồn kho.')} />}
     {data && (data.items.length === 0
-      ? <EmptyState title={selected.empty} />
+      ? <EmptyState title={query.q ? 'Không tìm thấy sản phẩm phù hợp' : selected.empty} />
       : <>
         <div className="inventory-table-region" role="region" aria-label="Danh sách số dư tồn kho" tabIndex={0}>
           <table className="inventory-table">
@@ -178,14 +191,14 @@ function Movements({ client, permissions, productsApi }) {
         </select>
       </label>
       <label htmlFor="movement-from">Từ (giờ Việt Nam)
-        <input id="movement-from" type="datetime-local" value={filters.from}
+        <DateFormatHint /><input id="movement-from" type="datetime-local" value={filters.from}
           onChange={event => {
             setFilterError('')
             setFilters(previous => ({ ...previous, from: event.target.value }))
           }} />
       </label>
       <label htmlFor="movement-to">Đến trước (giờ Việt Nam)
-        <input id="movement-to" type="datetime-local" value={filters.to}
+        <DateFormatHint /><input id="movement-to" type="datetime-local" value={filters.to}
           aria-invalid={filterError?.field === 'to' || undefined}
           aria-describedby={filterError?.field === 'to' ? 'movement-filter-error' : undefined}
           onChange={event => {
@@ -220,7 +233,9 @@ function Movements({ client, permissions, productsApi }) {
               <td><time dateTime={row.occurredAt}>{formatVietnameseDate(row.occurredAt, { withTime: true })}</time></td>
               <th scope="row"><span className="inventory-secondary">{row.sku}</span>{row.productName}</th>
               <td>{movementLabels[row.transactionType]}</td>
-              <td>{formatQuantity(row.quantityDelta)}</td>
+              <td className={BigInt(row.quantityDelta) > 0n ? 'csm-quantity-positive' : BigInt(row.quantityDelta) < 0n ? 'csm-quantity-negative' : undefined}>
+                {BigInt(row.quantityDelta) > 0n && '+'}{formatQuantity(row.quantityDelta)}
+              </td>
               <td>{formatQuantity(row.quantityAfter)}</td>
               <td>
                 {movementSource(row) || (row.reversalOfTransactionId ? `Đảo biến động #${row.reversalOfTransactionId}` : '—')}

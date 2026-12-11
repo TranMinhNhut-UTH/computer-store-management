@@ -163,7 +163,7 @@ function InventoryMovementReport() {
               <td><time dateTime={row.occurredAt}>{formatVietnameseDate(row.occurredAt, { withTime: true })}</time></td>
               <th scope="row"><span className="csm-muted">{row.sku}</span>{row.productName}</th>
               <td>{movementLabels[row.movementType]}</td>
-              <td>{row.quantityDelta.startsWith('-') ? '' : '+'}{numbers.format(BigInt(row.quantityDelta))}</td>
+              <td className={BigInt(row.quantityDelta) > 0n ? 'csm-quantity-positive' : BigInt(row.quantityDelta) < 0n ? 'csm-quantity-negative' : undefined}>{BigInt(row.quantityDelta) > 0n ? '+' : ''}{numbers.format(BigInt(row.quantityDelta))}</td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -173,6 +173,7 @@ function InventoryMovementReport() {
 }
 
 export function ReportsPage({ permissions = [], overviewAccess = true }) {
+  const [tab, setTab] = useState('overview')
   const [request, setRequest] = useState({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const canViewRevenue = permissions.includes('REPORT_REVENUE_READ') && permissions.includes('REPORT_SALES_READ')
@@ -195,9 +196,17 @@ export function ReportsPage({ permissions = [], overviewAccess = true }) {
     setAttempt(value => value + 1)
   }
 
+  const activeTab = overviewAccess === false && canViewRevenue ? 'revenue' : tab
+  const tabs = [...(overviewAccess === true ? [['overview','Tổng quan'],['inventory','Tồn kho'],['movements','Biến động kho']] : []),
+    ...(canViewRevenue ? [['revenue','Doanh thu']] : [])]
   return <section className="reports-page">
     <PageHeader title="Báo cáo" description={overviewAccess === false && canViewRevenue
       ? 'Theo dõi doanh thu, số lượng bán và trả.' : 'Tổng hợp danh mục, sản phẩm và đối tác.'} />
+    <div className="inventory-tabs" role="tablist" aria-label="Loại báo cáo">
+      {tabs.map(([id, label]) => <button type="button" key={id} role="tab" aria-selected={activeTab === id}
+        id={'report-tab-' + id} aria-controls={'report-panel-' + id} onClick={() => setTab(id)}>{label}</button>)}
+    </div>
+    <div hidden={activeTab !== 'overview'} role="tabpanel" id="report-panel-overview" aria-labelledby="report-tab-overview">
     {phase === 'loading' && (!canViewRevenue || overviewAccess === true) && <Card><LoadingState label="Đang tải báo cáo…" /></Card>}
     {phase === 'error' && !(status === 403 && canViewRevenue) && <Card><ListError status={status}
       onRetry={overviewAccess === true ? retry : undefined}
@@ -224,13 +233,10 @@ export function ReportsPage({ permissions = [], overviewAccess = true }) {
           </table>
         </div>}
       </Card>
-      <InventoryReport />
-      <InventoryMovementReport />
-      {!canViewRevenue && <Card className="reports-breakdown">
-        <h2>Số liệu chưa khả dụng</h2>
-        <p className="csm-muted">Doanh thu, số bán và trả hàng đang chờ tích hợp dữ liệu giao dịch.</p>
-      </Card>}
     </>}
-    {canViewRevenue && <RevenueReportPanel />}
+    </div>
+    {overviewAccess === true && activeTab === 'inventory' && <section role="tabpanel" id="report-panel-inventory" aria-labelledby="report-tab-inventory"><InventoryReport /></section>}
+    {overviewAccess === true && activeTab === 'movements' && <section role="tabpanel" id="report-panel-movements" aria-labelledby="report-tab-movements"><InventoryMovementReport /></section>}
+    {canViewRevenue && activeTab === 'revenue' && <section role="tabpanel" id="report-panel-revenue" aria-labelledby="report-tab-revenue"><RevenueReportPanel /></section>}
   </section>
 }

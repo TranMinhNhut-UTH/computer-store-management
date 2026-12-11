@@ -60,3 +60,10 @@ input:disabled, button:disabled, select:disabled, textarea:disabled {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.theme-toggle { flex-shrink: 0; gap: 6px; padding-inline: 8px; }
+.theme-toggle svg { color: var(--csm-muted); }
+.theme-toggle[aria-checked=false] svg:first-child, .theme-toggle[aria-checked=true] svg:last-child { color: var(--csm-primary); }
+.theme-switch-track { width: 32px; height: 18px; padding: 2px; display: flex; align-items: center; border-radius: 999px; background: var(--csm-subtle-bg); border: 1px solid var(--csm-input-border); }
+.theme-switch-track span { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--csm-primary); transition: transform var(--csm-transition); }
+.theme-toggle[aria-checked=true] .theme-switch-track span { transform: translateX(14px); }

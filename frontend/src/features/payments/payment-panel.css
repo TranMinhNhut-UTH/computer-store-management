@@ -1,0 +1,17 @@
+.payment-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--csm-space-3); }
+.payment-summary > div { border: 1px solid var(--csm-border); border-radius: var(--csm-radius-control); background: var(--csm-subtle-bg); padding: var(--csm-space-3); min-width: 0; }
+.payment-summary dt { color: var(--csm-muted); font-size: var(--csm-font-sm); }
+.payment-summary dd { margin: 4px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.payment-summary > div:last-child dd { color: var(--csm-primary); }
+.payment-history { overflow-x: auto; border: 1px solid var(--csm-border); border-radius: var(--csm-radius-control); }
+.payment-history table { width: 100%; min-width: 34rem; text-align: start; border-collapse: collapse; font-size: var(--csm-font-sm); }
+.payment-history thead { background: var(--csm-table-header-bg); }
+.payment-history :is(th, td) { padding: var(--csm-space-2) var(--csm-space-3); text-align: start; border-bottom: 1px solid var(--csm-border); }
+.payment-history tbody tr:last-child > * { border-bottom: 0; }
+.payment-form { display: grid; gap: var(--csm-space-3); margin-top: var(--csm-space-4); padding-top: var(--csm-space-4); border-top: 1px solid var(--csm-border); }
+.payment-form fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--csm-space-3); border: 0; padding: 0; margin: 0; }
+.payment-form fieldset > button { grid-column: 1 / -1; justify-self: start; }
+.payment-form > button { justify-self: end; }
+@media (max-width: 600px) {
+  .payment-summary, .payment-form fieldset { grid-template-columns: minmax(0, 1fr); }
+}

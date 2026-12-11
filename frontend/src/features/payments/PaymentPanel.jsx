@@ -1,3 +1,4 @@
+import './payment-panel.css'
 import { DocumentCode } from '../../components/ui/DocumentCode.jsx'
 import { formatVietnameseDate } from '../../format/vietnameseDate.js'
 import { formatVnd } from '../../format/display.js'
@@ -101,7 +102,7 @@ function OrderPayments({ orderId, client, canRecord, refreshKey }) {
     }
   }
 
-  return <section className="csm-card" aria-label="Thanh toán">
+  return <section className="csm-card payment-panel" aria-label="Thanh toán">
     <h2>Thanh toán</h2>
     {loading && <p role="status">Đang tải thanh toán…</p>}
     {readError && <><p role="alert">{readError}</p>
@@ -109,24 +110,32 @@ function OrderPayments({ orderId, client, canRecord, refreshKey }) {
     {notice && <SuccessNotice>{notice}</SuccessNotice>}
     {writeError && <p role="alert">{writeError}</p>}
     {result && <>
-      <dl>
-        <dt>Tổng tiền đơn</dt><dd>{money(result.orderTotal)}</dd>
-        <dt>Đã thu ròng</dt><dd>{money(result.paidAmount)}</dd>
-        <dt>Còn phải thu</dt><dd>{money(result.outstandingAmount)}</dd>
+      <dl className="payment-summary">
+        <div><dt>Tổng tiền đơn</dt><dd>{money(result.orderTotal)}</dd></div>
+        <div><dt>Đã thu ròng</dt><dd>{money(result.paidAmount)}</dd></div>
+        <div><dt>Còn phải thu</dt><dd>{money(result.outstandingAmount)}</dd></div>
       </dl>
       <h3>Lịch sử thanh toán</h3>
       {result.items.length === 0 ? <p>Chưa có khoản thanh toán.</p>
-        : <ul>{result.items.map(item => <li key={item.paymentNo}>
-          <DocumentCode value={item.paymentNo}/> · {money(item.amount)} · {paymentMethods[item.method]} · {formatVietnameseDate(item.paidAt,{withTime:true})}
-          {' · '}{item.status === 'VOIDED' ? 'Đã vô hiệu' : 'Đã ghi nhận'}
-        </li>)}</ul>}
+        : <div className="payment-history" role="region" aria-label="Lịch sử thanh toán" tabIndex={0}>
+          <table>
+            <thead><tr><th scope="col">Mã khoản thu</th><th scope="col">Số tiền</th><th scope="col">Phương thức</th>
+              <th scope="col">Thời điểm</th><th scope="col">Trạng thái</th></tr></thead>
+            <tbody>{result.items.map(item => <tr key={item.paymentNo}>
+              <th scope="row"><DocumentCode value={item.paymentNo} /></th><td>{money(item.amount)}</td>
+              <td>{paymentMethods[item.method]}</td><td>{formatVietnameseDate(item.paidAt, { withTime: true })}</td>
+              <td>{item.status === 'VOIDED' ? 'Đã vô hiệu' : 'Đã ghi nhận'}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
       <RecordPagination result={result} noun="khoản thanh toán" onPage={next => { setLoading(true); setPage(next) }} />
     </>}
     {canRecord && pendingKey && !retry && <p role="status">Có khoản thu chưa xác nhận. Kiểm tra lịch sử, sau đó nhập lại đúng số tiền và phương thức để thử lại với cùng mã yêu cầu.</p>}
-    {canRecord && !readError && (payable || retry || pendingKey) && <form onSubmit={submit}>
+    {canRecord && !readError && (payable || retry || pendingKey) && <form className="payment-form" onSubmit={submit}>
       <fieldset disabled={saving || Boolean(retry)}>
         {result && !retry && !pendingKey && <Button variant="secondary" onClick={()=>setAmount(result.outstandingAmount)}>Điền số còn phải thu</Button>}
-        <TextInput label="Số tiền thu" value={amount} inputMode="numeric" maxLength={19}
+        <TextInput required label="Số tiền thu" value={amount} inputMode="numeric" maxLength={19}
+          error={amount && !valid && !retry ? 'Nhập số nguyên dương không vượt số còn phải thu.' : undefined}
           onChange={event => setAmount(event.target.value)} />
         <label className="csm-field">Phương thức
           <select value={method} onChange={event => setMethod(event.target.value)}>
@@ -134,7 +143,6 @@ function OrderPayments({ orderId, client, canRecord, refreshKey }) {
           </select>
         </label>
       </fieldset>
-      {amount && !valid && !retry && <p>Số tiền phải là số nguyên dương và không vượt số còn phải thu.</p>}
       <Button type="submit" loading={saving} disabled={!retry && (!valid || loading || Boolean(readError))}>
         {retry || pendingKey ? 'Thử lại khoản thu' : 'Ghi nhận thanh toán'}
       </Button>

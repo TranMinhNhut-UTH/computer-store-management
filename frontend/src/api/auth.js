@@ -10,7 +10,8 @@ export function createAuthClient(fetchRequest = globalThis.fetch.bind(globalThis
 
   function currentUser(payload) {
     if (typeof payload?.userId !== 'string' || typeof payload?.username !== 'string') throw new ApiError(502)
-    return { userId: payload.userId, username: payload.username }
+    return { userId: payload.userId, username: payload.username,
+      ...(typeof payload.fullName === 'string' && payload.fullName.trim() ? { fullName: payload.fullName } : {}) }
   }
 
   async function refreshCsrf(options = {}) {

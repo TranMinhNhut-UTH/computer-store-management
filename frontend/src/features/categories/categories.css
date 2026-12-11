@@ -127,3 +127,5 @@
   background: var(--csm-card-bg);
   padding-bottom: var(--csm-space-2);
 }
+
+.category-table th[scope=row] { text-transform: none; }

@@ -55,8 +55,7 @@ public class AuthenticationController {
 
     @GetMapping("/me")
     public CurrentUserResponse me() {
-        var actor = actors.requireActor();
-        return new CurrentUserResponse(actor.userId().toString(), actor.username());
+        return actors.requireCurrentUser();
     }
 
     @PostMapping("/logout")

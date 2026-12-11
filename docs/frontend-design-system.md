@@ -90,7 +90,7 @@ Không sửa Backend/DB/Flyway, auth endpoint, ownership TV2. Phase A không có
 
 ## Phase B: App Shell và navigation
 
-`App.jsx` giữ auth state/CSRF flow hiện có. Chỉ khi GET `/me` đã xác nhận user mới render `AppLayout`; không có đường dẫn/fragment, browser storage hoặc flag development để bypass Login. `/me` chỉ trả userId/username: không tự tạo role hoặc client permission mapping. Không có fake user/session trong source runtime.
+`App.jsx` giữ auth state/CSRF flow hiện có. Chỉ khi GET `/me` đã xác nhận user mới render `AppLayout`; không có đường dẫn/fragment, browser storage hoặc flag development để bypass Login. `/me` trả userId, username và fullName của tài khoản đang đăng nhập: không tự tạo role hoặc client permission mapping. Không có fake user/session trong source runtime.
 
 `app/AppLayout.jsx` gồm Sidebar cố định, Topbar và MainContent. Topbar hiển thị username từ server, theme toggle và logout hiện có; không avatar/notification/tenant/role giả. Nav metadata nằm tại `app/navigation.js`; chọn mục cập nhật React state trong shell, không có router/URL routing. Tất cả mục đều là coming-soon, không gọi API nghiệp vụ, không có KPI hoặc dữ liệu mẫu. Có nhóm danh mục, giao dịch/kho và quản lý; payment/refund/return/adjustment nằm trong V1. Nhãn navigation-only không thay authorization của backend.
 

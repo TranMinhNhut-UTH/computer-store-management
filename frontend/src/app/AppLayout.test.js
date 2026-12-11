@@ -41,7 +41,7 @@ before(async () => {
     if (url.endsWith('/login')) {
       if (!loginAccepted) return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 })
       authenticated = true
-      activeUser = { userId: '43', username: JSON.parse(options.body).username }
+      activeUser = { userId: '43', username: JSON.parse(options.body).username, fullName: 'Tên của tài khoản B' }
       return Response.json(activeUser)
     }
     if (url.endsWith('/logout')) { authenticated = false; return new Response(null, { status: 204 }) }
@@ -53,6 +53,11 @@ before(async () => {
     if (url.endsWith('/auth/ui-capabilities')) return Response.json({ permissions: capabilities })
     if (url.endsWith('/reports/access')) return reportAccess ? new Response(null, { status: 204 }) : Response.json({ code: 'ACCESS_DENIED' }, { status: 403 })
     if (url.endsWith('/reports/overview')) return reportResponse()
+    if (url.startsWith('/api/v1/reports/revenue?')) {
+      const params = new URL(url, 'http://localhost').searchParams
+      return Response.json({ summary: { grossRevenue:'0', returnValue:'0', netRevenue:'0', quantitySold:'0', quantityReturned:'0', netQuantity:'0' },
+        items:[], page:Number(params.get('page')), size:Number(params.get('size')), totalElements:0, totalPages:0 })
+    }
     if (url.startsWith('/api/v1/reports/inventory?')) return inventoryResponse(new URL(url, 'http://localhost').searchParams)
     if (url.startsWith('/api/v1/inventory/balances?')) return balanceResponse(new URL(url, 'http://localhost').searchParams)
     if (url.startsWith('/api/v1/inventory/movements?')) return movementResponse(new URL(url, 'http://localhost').searchParams)
@@ -592,7 +597,8 @@ test('authorized reports show loading then SQL response totals and remain reacha
   })))
   assert.deepEqual([...container.querySelectorAll('.reports-kpi strong')].map(node => node.textContent), ['3', '1', '0', '0'])
   assert.match(container.querySelector('table').textContent, /Fixture Category/)
-  assert.match(container.querySelector('.reports-page').textContent, /đang chờ tích hợp/)
+  assert.equal(container.querySelector('#reports-inventory'), null)
+  assert.equal(container.querySelector('#reports-movements'), null)
   const request = requests.find(entry => entry.url.endsWith('/reports/overview'))
   assert.equal(request.options.credentials, 'same-origin')
   assert.equal(request.options.method, undefined)
@@ -613,9 +619,11 @@ test('reports recover from a network error and distinguish an empty database', a
   reportResponse = () => Response.json({
     products: zero, categories: zero, suppliers: zero, customers: zero, productsByCategory: [],
   })
-  await click(container.querySelector('.reports-page button'))
+  await click(container.querySelector('.reports-page .csm-list-error button'))
   assert.match(container.querySelector('.reports-page .csm-empty').textContent, /Chưa có danh mục/)
+  await click(container.querySelector('#report-tab-inventory'))
   assert.match(container.querySelector('.reports-page').textContent, /Không có sản phẩm tồn thấp/)
+  await click(container.querySelector('#report-tab-movements'))
   assert.match(container.querySelector('.reports-page').textContent, /Không có biến động kho được ghi nhận/)
   assert.equal(container.querySelectorAll('.reports-kpi').length, 4)
   assert.equal(container.querySelector('.reports-page table'), null)
@@ -652,6 +660,7 @@ test('inventory reports switch filters from a later page, preserve exact stock a
     })
   }
   await render()
+  await click(container.querySelector('#report-tab-inventory'))
   const region = container.querySelector('[aria-labelledby="reports-inventory"]')
   const select = region.querySelector('select')
   const filterBy = value => act(async () => {
@@ -702,6 +711,7 @@ test('movement reports display signed quantities and apply Vietnam date filters 
     })
   }
   await render()
+  await click(container.querySelector('#report-tab-movements'))
   const region = container.querySelector('[aria-labelledby="reports-movements"]')
   assert.match(region.querySelector('tbody').textContent, /00:00 27\/11\/2026.*Xuất bán-9\.007\.199\.254\.740\.993/)
   const button = text => [...region.querySelectorAll('button')].find(node => node.textContent === text)
@@ -769,10 +779,11 @@ test('a protected 401 returns to sign-in and successful re-login replaces the ro
 
 test('logging out account A and logging in as account B from a business route opens Dashboard', async () => {
   authenticated = true
-  activeUser = { userId: '42', username: 'account-a' }
+  activeUser = { userId: '42', username: 'account-a', fullName: 'Tên của tài khoản A' }
   window.history.replaceState(null, '', '/sales')
   await render()
   assert.equal(container.querySelector('.csm-username').textContent, 'account-a')
+  assert.equal(container.querySelector('.csm-account-identity strong').textContent, 'Tên của tài khoản A')
 
   await click(container.querySelector('.csm-topbar-actions button:last-of-type'))
   assert.equal(window.location.pathname, '/sales')
@@ -783,6 +794,8 @@ test('logging out account A and logging in as account B from a business route op
 
   assert.equal(window.location.pathname, '/dashboard')
   assert.equal(container.querySelector('.csm-username').textContent, 'account-b')
+  assert.equal(container.querySelector('.csm-account-identity strong').textContent, 'Tên của tài khoản B')
+  assert.doesNotMatch(container.textContent, /Tên của tài khoản A/)
   assert.equal(window.history.state, null)
 })
 

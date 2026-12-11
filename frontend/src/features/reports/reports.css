@@ -82,3 +82,16 @@
 .reports-movement-filters :is(input, select) { width: 100%; min-width: 0; }
 .reports-movements-table td:first-child { text-align: left; white-space: nowrap; }
 .reports-movements-table :is(th, td):nth-child(3) { text-align: left; }
+
+.revenue-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--csm-space-3); }
+.revenue-kpis > div { padding: var(--csm-space-4); background: var(--csm-subtle-bg); border: 1px solid var(--csm-border); border-radius: var(--csm-radius-control); min-width: 0; }
+.revenue-kpis dt { color: var(--csm-muted); font-size: var(--csm-font-sm); }
+.revenue-kpis dd { margin: 4px 0 0; font-weight: 700; font-size: var(--csm-font-lg); overflow-wrap: anywhere; }
+.revenue-chart { display: grid; gap: var(--csm-space-3); margin-block: var(--csm-space-4); }
+.revenue-chart h3, .revenue-chart p { margin: 0; }
+.revenue-bar { display: block; height: 6px; background: var(--csm-primary); border-radius: 4px; margin-block: 4px; }
+.revenue-bar--returned { background: var(--csm-warning); }
+.reports-table tbody th { text-transform: none; letter-spacing: normal; }
+.reports-movement-filters label:has(> .csm-required) { display: block; }
+.reports-movement-filters label:has(> .csm-required) > input { display: block; margin-top: var(--csm-space-2); }
+@media (max-width: 600px) { .revenue-kpis { grid-template-columns: minmax(0, 1fr); } }

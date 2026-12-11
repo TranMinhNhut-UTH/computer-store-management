@@ -77,16 +77,12 @@
 }
 .csm-topbar-title { font-size: var(--csm-font-sm); font-weight: 700; letter-spacing: -.01em; }
 .csm-topbar-actions { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--csm-space-2); min-width: 0; }
-.csm-username {
-  font-size: var(--csm-font-xs);
-  font-weight: 600;
-  padding: var(--csm-space-1) var(--csm-space-3);
-  border-radius: var(--csm-radius-pill);
-  background: var(--csm-subtle-bg);
-  border: 1px solid var(--csm-border);
-  overflow-wrap: anywhere;
-  max-width: 180px;
-}
+.csm-account { display: flex; align-items: center; gap: var(--csm-space-2); min-width: 0; max-width: 15rem; }
+.csm-account-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; flex: none; color: var(--csm-primary); background: var(--csm-primary-soft); font-size: var(--csm-font-xs); font-weight: 700; }
+.csm-account-identity { display: grid; min-width: 0; line-height: 1.35; }
+.csm-account-identity strong, .csm-username { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.csm-account-identity strong { font-size: var(--csm-font-sm); }
+.csm-username { color: var(--csm-muted); font-size: var(--csm-font-xs); }
 .csm-main { max-width: var(--csm-content-width); margin: 0 auto; padding: var(--csm-space-5) var(--csm-space-6); min-width: 0; }
 .csm-menu-toggle { width: 42px; min-height: 42px; padding-inline: 0; flex-shrink: 0; }
 .csm-skip-link { position: fixed; top: -100px; left: var(--csm-space-4); padding: var(--csm-space-3); background: var(--csm-surface); color: var(--csm-text); z-index: 20; border-radius: var(--csm-radius-control); box-shadow: var(--csm-shadow-md); }
@@ -102,6 +98,6 @@
 .csm-shell[data-viewport=mobile] { --csm-sidebar-width: 0px; }
 @media (max-width: 480px) {
   .csm-topbar-actions { flex-basis: 100%; }
-  .csm-username { flex: 1; min-width: 0; max-width: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .csm-topbar-actions .theme-toggle span { display: none; }
+  .csm-account { flex: 1; }
+  .csm-account-avatar { display: none; }
 }

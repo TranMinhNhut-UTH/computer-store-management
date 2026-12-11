@@ -42,7 +42,7 @@
 .dashboard-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--csm-space-4); }
 .dashboard-metric {
   display: flex;
-  min-height: 9rem;
+  min-height: 0;
   flex-direction: column;
   align-items: flex-start;
   border-top: 3px solid var(--csm-primary);
@@ -71,7 +71,7 @@
   .dashboard-heading { align-items: stretch; flex-direction: column; }
   .dashboard-heading-actions { align-self: flex-start; }
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
-  .dashboard-metric { min-height: 8rem; }
+  .dashboard-metric { min-height: 0; }
 }
 
 .dashboard-role-counts { display: grid; gap: var(--csm-space-1); width: 100%; margin-block: var(--csm-space-2); font-size: var(--csm-font-sm); }
@@ -84,3 +84,12 @@
 .dashboard-order-chart meter::-webkit-meter-bar { background: var(--csm-subtle-bg); border: 0; }
 .dashboard-order-chart meter::-webkit-meter-optimum-value { background: var(--csm-primary); }
 .dashboard-order-chart strong { text-align: end; font-variant-numeric: tabular-nums; }
+
+.dashboard-metric-detail { margin-bottom: 0; }
+.dashboard-order-period { margin: 2px 0 var(--csm-space-3); font-size: var(--csm-font-sm); }
+.dashboard-order-chart meter[data-status=DRAFT] { --status-color: var(--csm-muted); }
+.dashboard-order-chart meter[data-status=CONFIRMED] { --status-color: var(--csm-primary); }
+.dashboard-order-chart meter[data-status=COMPLETED] { --status-color: var(--csm-success); }
+.dashboard-order-chart meter[data-status=CANCELLED] { --status-color: var(--csm-error); }
+.dashboard-order-chart meter::-webkit-meter-optimum-value { background: var(--status-color, var(--csm-primary)); }
+.dashboard-order-chart meter::-moz-meter-bar { background: var(--status-color, var(--csm-primary)); }

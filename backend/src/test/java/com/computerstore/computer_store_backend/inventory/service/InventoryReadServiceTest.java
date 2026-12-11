@@ -9,6 +9,8 @@ import com.computerstore.computer_store_backend.inventory.entity.InventoryTransa
 import com.computerstore.computer_store_backend.inventory.entity.InventoryTransactionType;
 import com.computerstore.computer_store_backend.inventory.repository.InventoryRepository;
 import com.computerstore.computer_store_backend.inventory.repository.InventoryTransactionRepository;
+import com.computerstore.computer_store_backend.purchasing.entity.Purchase;
+import com.computerstore.computer_store_backend.purchasing.entity.PurchaseItem;
 import com.computerstore.computer_store_backend.shared.error.BusinessException;
 import com.computerstore.computer_store_backend.shared.error.ErrorCode;
 import java.time.LocalDateTime;
@@ -47,32 +49,33 @@ class InventoryReadServiceTest {
         var low = inventory(2L, "RAM-1", "RAM One", 2L, 2L);
         var normal = inventory(3L, "SSD-1", "SSD One", 3L, 2L);
         var page = PageRequest.of(0, 20);
-        when(inventories.findActiveBalances(any(Pageable.class)))
+        when(inventories.findActiveBalances(eq(null), eq(false), eq(false), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(zero, low, normal), page, 3));
 
-        var result = service.balances(0, 20, InventoryReadService.BalanceFilter.ALL);
+        var result = service.balances(0, 20, InventoryReadService.BalanceFilter.ALL, null);
 
         assertEquals(3, result.items().size());
         assertEquals("0", result.items().get(0).quantityOnHand());
         assertEquals("OUT_OF_STOCK", result.items().get(0).stockStatus().name());
         assertEquals("LOW_STOCK", result.items().get(1).stockStatus().name());
         assertEquals("NORMAL", result.items().get(2).stockStatus().name());
-        verify(inventories).findActiveBalances(any());
+        verify(inventories).findActiveBalances(null, false, false, PageRequest.of(0, 20, Sort.by("product.sku", "id")));
     }
 
     @Test
-    void usesLowAndOutBalanceQueries() {
-        var page = PageRequest.of(0, 20);
-        when(inventories.findActiveLowStockBalances(any(Pageable.class)))
+    void matchesLiteralSkuOrNameWithStockFiltersBeforePagination() {
+        var page = PageRequest.of(2, 20, Sort.by("product.sku", "id"));
+        when(inventories.findActiveBalances("%ram!_!%%", true, false, page))
                 .thenReturn(new PageImpl<>(List.of(), page, 0));
-        when(inventories.findActiveOutOfStockBalances(any(Pageable.class)))
+        when(inventories.findActiveBalances("%ram%", false, true, page))
                 .thenReturn(new PageImpl<>(List.of(), page, 0));
 
-        service.balances(0, 20, InventoryReadService.BalanceFilter.LOW);
-        service.balances(0, 20, InventoryReadService.BalanceFilter.OUT);
+        service.balances(2, 20, InventoryReadService.BalanceFilter.LOW, " RAM_% ");
+        service.balances(2, 20, InventoryReadService.BalanceFilter.OUT, "RAM");
 
-        verify(inventories).findActiveLowStockBalances(any());
-        verify(inventories).findActiveOutOfStockBalances(any());
+        verify(permissions, org.mockito.Mockito.times(2)).requirePermission("INVENTORY_READ");
+        verify(inventories).findActiveBalances("%ram!_!%%", true, false, page);
+        verify(inventories).findActiveBalances("%ram%", false, true, page);
     }
 
     @Test
@@ -94,6 +97,12 @@ class InventoryReadServiceTest {
         transaction.setOccurredAt(LocalDateTime.of(2026, 11, 27, 1, 0));
         transaction.setRecordedBy(user);
         transaction.setCreatedAt(LocalDateTime.of(2026, 11, 27, 1, 0));
+        var purchase = mock(Purchase.class);
+        when(purchase.getDocumentNo()).thenReturn("PUR-2026-001");
+        var purchaseItem = mock(PurchaseItem.class);
+        when(purchaseItem.getId()).thenReturn(19L);
+        when(purchaseItem.getPurchase()).thenReturn(purchase);
+        transaction.setPurchaseItem(purchaseItem);
 
         var page = PageRequest.of(0, 20);
         var from = LocalDateTime.of(2026, 11, 1, 0, 0);
@@ -109,6 +118,8 @@ class InventoryReadServiceTest {
         assertEquals("10", result.items().get(0).quantityDelta());
         assertEquals("15", result.items().get(0).quantityAfter());
         assertEquals("warehouse", result.items().get(0).recordedBy());
+        assertEquals("19", result.items().get(0).sourceId());
+        assertEquals("PUR-2026-001", result.items().get(0).sourceDocumentNo());
         verify(movements).search(42L, InventoryTransactionType.PURCHASE_IN, from, to,
                 PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "occurredAt", "id")));
     }

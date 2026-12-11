@@ -26,7 +26,7 @@ public class EmployeeUserDetailsService implements UserDetailsService {
                 || user.getPasswordHash().isBlank()) throw unavailable();
         // Disabled users remain distinguishable internally through DaoAuthenticationProvider's check.
         // Null active (invalid database state) also fails closed.
-        return new EmployeePrincipal(user.getId(), user.getUsername(), user.getPasswordHash(),
+        return new EmployeePrincipal(user.getId(), user.getUsername(), user.getFullName(), user.getPasswordHash(),
                 Boolean.TRUE.equals(user.getActive()), user.getSessionVersion());
     }
 

@@ -127,11 +127,12 @@ async function submit() {
   await act(async () => container.querySelector('.sales-workspace form').dispatchEvent(
     new window.Event('submit', { bubbles: true, cancelable: true })))
 }
-async function render(permissions, returnsApi, paymentsApi, products = [product]) {
+async function render(permissions, returnsApi, paymentsApi, products = [product], inboxRequest) {
   await act(async () => root.render(createElement(SalesPage, {
     permissions,
     client,
     returnsApi,
+    inboxRequest,
     paymentsApi,
     customersApi: { async list() { return { items: [customer] } } },
     productsApi: { async list() { return { items: products } } },
@@ -206,19 +207,21 @@ test('Sales Staff creates a walk-in draft, adds a product, and confirms stock-ou
 })
 
 test('retrying a partially saved multi-line draft reuses its ID and skips committed lines', async () => {
-  const second = { ...product, id: '10', sku: 'SKU-10' }
+  const second = { ...product, id: '10', sku: 'SKU-10', name: 'Product Ten', sellingPrice: '210' }
   let saved = { ...draft, items: [] }
   let failSecond = true
   client.detail = async () => saved
   client.addItem = async (id, { productId, quantity }) => {
-    calls.push(['addItem', id, productId])
+    calls.push(['addItem', id, productId, quantity])
     if (productId === second.id && failSecond) {
       failSecond = false
       throw { status: 503 }
     }
-    saved = { ...saved, items: [...saved.items, { id: productId, productId, quantity,
-      sku: productId === product.id ? product.sku : second.sku, productName: product.name,
-      unitPrice: '125', lineTotal: '125' }] }
+    const entry = productId === product.id ? product : second
+    const lineTotal = BigInt(entry.sellingPrice) * BigInt(quantity)
+    saved = { ...saved, totalAmount: String(BigInt(saved.totalAmount) + lineTotal),
+      items: [...saved.items, { id: productId, productId, quantity, sku: entry.sku,
+        productName: entry.name, unitPrice: entry.sellingPrice, lineTotal: String(lineTotal) }] }
     return saved
   }
   await render(['SALE_READ', 'SALE_CREATE', 'SALE_UPDATE'], undefined, undefined, [product, second])
@@ -226,14 +229,22 @@ test('retrying a partially saved multi-line draft reuses its ID and skips commit
   for (const entry of [product, second]) {
     await click(container.querySelector('.sales-workspace section[aria-label] .csm-selector > button'))
     await click([...container.querySelectorAll('[role=option]')].find(node => node.textContent.includes(entry.sku)))
-    await click(button('Thêm vào đơn nháp'))
+    assert.equal(container.querySelector('#sales-add-quantity').value, '1')
+    if (entry === product) await change(container.querySelector('#sales-add-quantity'), '2')
+    await click(button('Thêm sản phẩm'))
+    const picker = container.querySelector('.sales-composer .csm-selector > button')
+    assert.equal(document.activeElement, picker)
+    assert.match(picker.textContent, /Chọn sản phẩm/)
+    assert.equal(container.querySelector('#sales-add-quantity').value, '1')
   }
 
-  const quantity = container.querySelector('.sales-line input')
+  assert.equal(container.querySelectorAll('.sales-item-table tbody tr').length, 2)
+  assert.equal(container.querySelector('[data-draft-total]').textContent, '460 ₫')
+  const quantity = container.querySelector('.sales-item-table input')
   await change(quantity, '9223372036854775808')
   await submit()
   assert.equal(calls.filter(([kind]) => kind === 'create').length, 0)
-  await change(quantity, '1')
+  await change(quantity, '2')
   const listsBeforeSave = calls.filter(([kind]) => kind === 'list').length
   await submit()
   assert.equal(saved.items.length, 1)
@@ -241,38 +252,30 @@ test('retrying a partially saved multi-line draft reuses its ID and skips commit
   await submit()
   assert.equal(calls.filter(([kind]) => kind === 'create').length, 1)
   assert.deepEqual(calls.filter(([kind]) => kind === 'addItem'), [
-    ['addItem', draft.id, product.id], ['addItem', draft.id, second.id], ['addItem', draft.id, second.id],
+    ['addItem', draft.id, product.id, '2'], ['addItem', draft.id, second.id, '1'], ['addItem', draft.id, second.id, '1'],
   ])
-  assert.equal(saved.items.length, 2)
+  assert.deepEqual(saved.items.map(item => item.sku), [product.sku, second.sku])
+  assert.equal(saved.totalAmount, '460')
+  assert.equal(container.querySelector('.sales-order-total strong').textContent, '460 ₫')
+  assert.equal(container.querySelector('.sales-workflow [aria-current=step]').textContent, '1Đơn nháp')
 })
 
-test('Sales Staff creates a Return draft and adds a source line without confirmation access', async () => {
-  const returnCalls = []
-  client.list = async query => ({ items: [completed], page: query.page, size: 20,
-    totalElements: 1, totalPages: 1, allowedActions: [] })
-  client.detail = async () => completed
+test('multi-line Return save resumes after partial failure without duplicate draft or line', async () => {
+  const second = { ...completed.items[0], id: '13', productId: '10', sku: 'SKU-10' }
+  const order = { ...completed, items: [...completed.items, second] }
+  client.list = async query => ({ items: [order], page: query.page, size: 20, totalElements: 1, totalPages: 1, allowedActions: [] })
+  client.detail = async () => order
+  let saved = { ...returnDraft, items: [] }, creates = 0, fail = true
+  const writes = []
   const returnsApi = {
     async list() { return [] },
-    async create(orderId, values) {
-      returnCalls.push(['create', orderId, values])
-      return returnDraft
-    },
-    async update(orderId, returnId, values) {
-      returnCalls.push(['update', orderId, returnId, values])
-      return { ...returnDraft, reason: values.reason }
-    },
-    async addItem(orderId, returnId, values) {
-      returnCalls.push(['addItem', orderId, returnId, values])
-      return {
-        ...returnDraft,
-        items: [{
-          id: '22', salesOrderItemId: '12', productId: '9', sku: 'SKU-9',
-          productName: 'Product Nine', soldQuantity: '2', previouslyReturnedQuantity: '0',
-          quantity: values.quantity, restockQuantity: values.restockQuantity,
-          unitRefundAmount: '125', lineRefundAmount: '125',
-        }],
-        totalRefundAmount: '125',
-      }
+    async create() { creates++; return saved },
+    async detail() { return saved },
+    async addItem(orderId, id, values) {
+      writes.push(values.salesOrderItemId)
+      if (values.salesOrderItemId === '13' && fail) { fail = false; throw { status: 503 } }
+      saved = { ...saved, items: [...saved.items, { ...returnLine, ...values, id: values.salesOrderItemId }], totalRefundAmount: String((saved.items.length + 1) * 125) }
+      return saved
     },
   }
   await render(['SALE_READ', 'RETURN_READ', 'RETURN_CREATE', 'RETURN_UPDATE'], returnsApi)
@@ -280,25 +283,17 @@ test('Sales Staff creates a Return draft and adds a source line without confirma
   await click(button('Phiếu trả hàng'))
   await click(button('Tạo phiếu trả hàng'))
   await change(container.querySelector('.sales-workspace textarea'), 'Unopened item')
+  for (const sku of ['SKU-9', 'SKU-10']) await click(container.querySelector('input[aria-label="Chọn ' + sku + '"]'))
+  assert.match(container.textContent, /250 ₫/)
   await submit()
-  await click(button('Sửa lý do trả hàng'))
-  await change(container.querySelector('.sales-workspace textarea'), 'Still unopened')
+  assert.equal(saved.items.length, 1)
+  await click(button('Quay lại'))
+  assert.equal(button('Tạo phiếu trả hàng').disabled, true)
+  await click(button('Tiếp tục lưu phiếu nháp'))
   await submit()
-  await click(button('Thêm dòng trả hàng'))
-  const selects = container.querySelectorAll('.sales-workspace select')
-  await change(selects[selects.length - 1], '12')
-  const inputs = container.querySelectorAll('.sales-workspace input')
-  await change(inputs[inputs.length - 2], '1')
-  await change(inputs[inputs.length - 1], '1')
-  await submit()
-
-  assert.deepEqual(returnCalls, [
-    ['create', completed.id, { reason: 'Unopened item' }],
-    ['update', completed.id, returnDraft.id, { reason: 'Still unopened' }],
-    ['addItem', completed.id, returnDraft.id, {
-      salesOrderItemId: '12', quantity: '1', restockQuantity: '1',
-    }],
-  ])
+  assert.equal(creates, 1)
+  assert.deepEqual(writes, ['12', '13', '13'])
+  assert.equal(saved.items.length, 2)
   assert.equal(button('Xác nhận trả hàng'), undefined)
 })
 
@@ -325,11 +320,103 @@ test('Manager can confirm a Return only when the server advertises the action', 
   })
   await click(button('Chi tiết'))
   await click(button('Phiếu trả hàng'))
-  await click(button(returnDraft.returnNo))
+  await click(container.querySelector('.sales-returns tbody td:last-child button'))
   await click(button('Xác nhận trả hàng'))
   assert.equal(paymentReads, 2)
 
   assert.deepEqual(returnCalls, [['confirm', completed.id, returnDraft.id]])
   assert.ok([...container.querySelectorAll('[role="status"]')]
     .some(element => /Đã xác nhận trả hàng/.test(element.textContent)))
+})
+
+test('Return retry reconciles a committed line after its response is lost', async () => {
+  client.list = async query => ({ items: [completed], page:query.page, size:20, totalElements:1, totalPages:1, allowedActions:[] })
+  client.detail = async () => completed
+  let saved = { ...returnDraft, items:[] }, creates = 0, writes = 0
+  const returnsApi = {
+    async list() { return [] },
+    async create() { creates++; return saved },
+    async detail() { return saved },
+    async addItem() {
+      writes++
+      saved = { ...saved, items:[returnLine], totalRefundAmount:'125' }
+      throw new Error('committed response lost')
+    },
+  }
+  await render(['SALE_READ','RETURN_READ','RETURN_CREATE','RETURN_UPDATE','RETURN_CONFIRM'], returnsApi)
+  await click(button('Chi tiết'))
+  await click(button('Phiếu trả hàng'))
+  await click(button('Tạo phiếu trả hàng'))
+  await change(container.querySelector('.sales-returns textarea'), 'Unopened item')
+  await click(container.querySelector('input[aria-label="Chọn SKU-9"]'))
+  await submit()
+  await submit()
+  assert.equal(creates, 1)
+  assert.equal(writes, 1)
+  assert.equal(saved.items.length, 1)
+  assert.equal(container.querySelectorAll('.sales-returns .sales-item-table tbody tr').length, 1)
+  // A general grant cannot override the document's allowedActions.
+  assert.equal(button('Xác nhận trả hàng'), undefined)
+})
+
+test('uncertain Return creation blocks retries and restock validation prevents writes', async () => {
+  client.list = async query => ({ items: [completed], page: query.page, size: 20, totalElements: 1, totalPages: 1, allowedActions: [] })
+  client.detail = async () => completed
+  let creates = 0, lists = 0
+  const returnsApi = {
+    async list() { lists++; return [] },
+    async create() { creates++; throw new Error('response lost') },
+    async addItem() { assert.fail('must not write items without a known draft') },
+  }
+  await render(['SALE_READ', 'RETURN_READ', 'RETURN_CREATE', 'RETURN_UPDATE'], returnsApi)
+  await click(button('Chi tiết'))
+  await click(button('Phiếu trả hàng'))
+  await click(button('Tạo phiếu trả hàng'))
+  await change(container.querySelector('.sales-returns textarea'), 'Unopened item')
+  await click(container.querySelector('input[aria-label="Chọn SKU-9"]'))
+  await change(container.querySelector('input[aria-label="Nhập kho SKU-9"]'), '2')
+  await submit()
+  assert.equal(creates, 0)
+  await change(container.querySelector('input[aria-label="Nhập kho SKU-9"]'), '1')
+  await submit()
+  await submit()
+  assert.equal(creates, 1)
+  assert.equal(button('Lưu phiếu trả hàng').disabled, true)
+  await click(button('Quay lại'))
+  await click(button('Tải lại phiếu để đối chiếu'))
+  assert.equal(lists, 2)
+  assert.equal(button('Tạo phiếu trả hàng').disabled, true)
+  assert.match(container.textContent, /Kết quả tạo phiếu chưa xác định/)
+})
+
+for (const transition of ['confirm','cancel']) test('Inbox opens the exact Return without mutations and refreshes after ' + transition, async () => {
+  let saved={...returnDraft,reason:'Target Return',items:[returnLine],totalRefundAmount:'125',allowedActions:['RETURN_CONFIRM','RETURN_CANCEL']}
+  let mutations=0,reads=0
+  const returnsApi={
+    async list(){return [{...saved,id:'99',reason:'Another Return'},saved]},
+    async detail(orderId,returnId){assert.equal(orderId,completed.id);assert.equal(returnId,saved.id);return saved},
+    async [transition](orderId,returnId){assert.equal(orderId,completed.id);assert.equal(returnId,saved.id);mutations++;saved={...saved,status:transition==='confirm'?'CONFIRMED':'CANCELLED',allowedActions:[]};return saved},
+  }
+  client.detail=async id=>{assert.equal(id,completed.id);return completed}
+  const inboxRequest=async url=>{
+    reads++;const q=new URL(url,'http://localhost').searchParams;const pending=saved.status==='DRAFT'
+    return {items:pending?[{id:saved.id,returnNo:saved.returnNo,orderId:completed.id,orderNo:completed.orderNo,status:saved.status,createdBy:'sales',createdAt:saved.createdAt}]:[],page:Number(q.get('page')),size:Number(q.get('size')),totalElements:pending?1:0,totalPages:pending?1:0}
+  }
+  await render(['SALE_READ','RETURN_READ','RETURN_CONFIRM','RETURN_CANCEL'],returnsApi,undefined,[product],inboxRequest)
+  await click(container.querySelector('.return-inbox-toggle'))
+  await click([...container.querySelectorAll('.return-inbox button')].find(node=>node.textContent==='Mở đơn'))
+  assert.match(container.querySelector('.sales-returns .sales-order-grid').textContent,/Target Return/)
+  assert.equal(mutations,0)
+  assert.equal(container.querySelectorAll('.sales-returns table tbody tr').length,1)
+  if(transition==='confirm') await click(button('Xác nhận trả hàng'))
+  else {
+    await click(button('Hủy phiếu nháp'))
+    await change(container.querySelector('.sales-returns textarea'),'Không cần trả nữa')
+    await submit()
+  }
+  assert.equal(mutations,1)
+  assert.ok(reads>=2)
+  await click(button('Về danh sách đơn'))
+  assert.equal(container.querySelector('.return-inbox-count').textContent,'0')
+  assert.match(container.querySelector('.return-inbox').textContent,/Không có phiếu trả hàng chờ xác nhận/)
 })

@@ -14,10 +14,13 @@ test('balance client requests a filter and validates decimal-string rows', async
     })
   })
 
-  const result = await client.getBalances({ filter: 'LOW' })
+  const result = await client.getBalances({ filter: 'LOW', q: ' CPU_42 ' })
 
   assert.equal(new URL(url, 'http://localhost').searchParams.get('filter'), 'LOW')
+  assert.equal(new URL(url, 'http://localhost').searchParams.get('q'), 'CPU_42')
   assert.equal(result.items[0].quantityOnHand, '9007199254740993')
+  await client.getBalances()
+  assert.equal(new URL(url, 'http://localhost').searchParams.has('q'), false)
 })
 
 test('movement client sends filters and rejects invalid time windows', async () => {
