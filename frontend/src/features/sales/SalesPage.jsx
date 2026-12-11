@@ -33,6 +33,7 @@ const actionPermission = {
   complete: 'SALE_COMPLETE', cancel: 'SALE_CANCEL',
 }
 const emptyForm = { customerId: '', notes: '', productId: '', quantity: '1' }
+const validDraftQuantity = value => /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n
 
 function errorText(error) {
   switch (error?.status) {
@@ -118,8 +119,19 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
     setSaving(true); setFailure(null)
     try {
       if (dialog.action === 'create') {
-        if(uncertainCreate)return
-        if(!draftProgress.current){try{draftProgress.current=await client.create({customerId:values.customerId||null,notes:values.notes||null})}catch(error){if(!error.status||error.status>=500)setUncertainCreate(true);throw error}}
+        if (uncertainCreate || draftLines.some(line => !validDraftQuantity(line.quantity))) return
+        if (!draftProgress.current) {
+          try {
+            draftProgress.current = await client.create({ customerId: values.customerId || null, notes: values.notes || null })
+            setReload(value => value + 1)
+          } catch (error) {
+            if (!error.status || error.status >= 500) {
+              setUncertainCreate(true)
+              setReload(value => value + 1)
+            }
+            throw error
+          }
+        }
         let created=draftProgress.current
         if(draftLines.length){created=await client.detail(created.id);for(const line of draftLines){const existing=created.items.find(x=>x.productId===line.id);if(existing){if(existing.quantity!==line.quantity)throw {status:409};continue}created=await client.addItem(created.id,{productId:line.id,quantity:line.quantity})}}
         setRecord(created);setDialog({action:'detail'});setDraftLines([]);setNotice('Đã lưu đầy đủ đơn bán nháp và dòng hàng.')
@@ -272,7 +284,7 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
           {uncertainCreate&&<p role="alert">Chưa xác định kết quả tạo đơn. Quay về danh sách kiểm tra trước; không tự gửi lại để tránh tạo trùng.</p>}
         </section>}
         <footer><Button variant="secondary" disabled={saving} onClick={close}>Hủy</Button>
-          <Button type="submit" loading={saving} disabled={uncertainCreate||draftLines.some(x=>!(/^[1-9][0-9]{0,18}$/.test(x.quantity)))}>{dialog.action === 'create' ? 'Tạo đơn nháp' : 'Lưu thông tin'}</Button></footer>
+          <Button type="submit" loading={saving} disabled={uncertainCreate || (dialog.action === 'create' && draftLines.some(line => !validDraftQuantity(line.quantity)))}>{dialog.action === 'create' ? 'Tạo đơn nháp' : 'Lưu thông tin'}</Button></footer>
       </form>}
       {record && dialog.action === 'detail' && <>
         <nav className="sales-section-nav" aria-label="Các phần đơn bán"><a href="#sales-general">Thông tin chung</a><a href="#sales-products">Sản phẩm</a><a href="#sales-payment">Thanh toán</a><a href="#sales-returns">Trả hàng</a><a href="#sales-refunds">Hoàn tiền</a></nav>

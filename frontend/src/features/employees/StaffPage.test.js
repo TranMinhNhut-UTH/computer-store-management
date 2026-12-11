@@ -110,6 +110,27 @@ test('editing, role assignment and lock confirmation are separate commands', asy
   assert.deepEqual(calls.find(([kind]) => kind === 'active'), ['active', employee.id, false])
 })
 
+test('staff edit preserves existing contact and shows duplicate email on the field', async () => {
+  client.detail = async () => ({ ...employee, email: 'staff@example.test', phone: '+84 900 000 000' })
+  client.update = async (id, values) => {
+    calls.push(['update', id, values])
+    throw { status: 409, code: 'BUSINESS_CONFLICT', fields: ['email'] }
+  }
+  await render()
+  await click(container.querySelector('button[aria-label$="staff.one"]:nth-child(2)'))
+  await fill('phone', '')
+  await submit()
+  assert.equal(calls.some(([kind]) => kind === 'update'), false)
+  assert.equal(container.querySelector('[name=phone]').getAttribute('aria-invalid'), 'true')
+
+  await fill('phone', '+84 900 000 000')
+  await fill('email', 'taken@example.test')
+  await submit()
+  assert.equal(calls.find(([kind]) => kind === 'update')[2].phone, '+84 900 000 000')
+  assert.equal(container.querySelector('[name=email]').getAttribute('aria-invalid'), 'true')
+  assert.equal(container.querySelector('[name=phone]').hasAttribute('aria-invalid'), false)
+})
+
 test('self lock is hidden and the administrator role cannot be unchecked for the current user', async () => {
   client.detail = async () => ({ ...employee, roles: ['ADMIN'] })
   await render(employee.id)

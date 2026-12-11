@@ -5,6 +5,7 @@ import com.computerstore.computer_store_backend.inventory.dto.response.Inventory
 import com.computerstore.computer_store_backend.inventory.entity.InventoryTransactionType;
 import com.computerstore.computer_store_backend.inventory.service.InventoryReadService;
 import java.time.LocalDateTime;
+import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,7 +36,8 @@ public class InventoryReadController {
             @RequestParam(required = false) String productId,
             @RequestParam(required = false) InventoryTransactionType type,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
-        return inventory.movements(page, size, productId, type, from, to);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+            @RequestParam(defaultValue = "DESC") Sort.Direction direction) {
+        return inventory.movements(page, size, productId, type, from, to, direction);
     }
 }

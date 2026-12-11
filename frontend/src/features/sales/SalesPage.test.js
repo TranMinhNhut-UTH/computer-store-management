@@ -127,14 +127,14 @@ async function submit() {
   await act(async () => container.querySelector('.sales-workspace form').dispatchEvent(
     new window.Event('submit', { bubbles: true, cancelable: true })))
 }
-async function render(permissions, returnsApi, paymentsApi) {
+async function render(permissions, returnsApi, paymentsApi, products = [product]) {
   await act(async () => root.render(createElement(SalesPage, {
     permissions,
     client,
     returnsApi,
     paymentsApi,
     customersApi: { async list() { return { items: [customer] } } },
-    productsApi: { async list() { return { items: [product] } } },
+    productsApi: { async list() { return { items: products } } },
   })))
 }
 
@@ -203,6 +203,47 @@ test('Sales Staff creates a walk-in draft, adds a product, and confirms stock-ou
   await click(button('Xác nhận bán và xuất kho'))
   assert.ok(calls.some(([kind, id]) => kind === 'confirm' && id === draft.id))
   assert.match(container.querySelector('[role="status"]').textContent, /Đã xác nhận đơn bán/)
+})
+
+test('retrying a partially saved multi-line draft reuses its ID and skips committed lines', async () => {
+  const second = { ...product, id: '10', sku: 'SKU-10' }
+  let saved = { ...draft, items: [] }
+  let failSecond = true
+  client.detail = async () => saved
+  client.addItem = async (id, { productId, quantity }) => {
+    calls.push(['addItem', id, productId])
+    if (productId === second.id && failSecond) {
+      failSecond = false
+      throw { status: 503 }
+    }
+    saved = { ...saved, items: [...saved.items, { id: productId, productId, quantity,
+      sku: productId === product.id ? product.sku : second.sku, productName: product.name,
+      unitPrice: '125', lineTotal: '125' }] }
+    return saved
+  }
+  await render(['SALE_READ', 'SALE_CREATE', 'SALE_UPDATE'], undefined, undefined, [product, second])
+  await click(button('Tạo đơn bán'))
+  for (const entry of [product, second]) {
+    await click(container.querySelector('.sales-workspace section[aria-label] .csm-selector > button'))
+    await click([...container.querySelectorAll('[role=option]')].find(node => node.textContent.includes(entry.sku)))
+    await click(button('Thêm vào đơn nháp'))
+  }
+
+  const quantity = container.querySelector('.sales-line input')
+  await change(quantity, '9223372036854775808')
+  await submit()
+  assert.equal(calls.filter(([kind]) => kind === 'create').length, 0)
+  await change(quantity, '1')
+  const listsBeforeSave = calls.filter(([kind]) => kind === 'list').length
+  await submit()
+  assert.equal(saved.items.length, 1)
+  assert.ok(calls.filter(([kind]) => kind === 'list').length > listsBeforeSave)
+  await submit()
+  assert.equal(calls.filter(([kind]) => kind === 'create').length, 1)
+  assert.deepEqual(calls.filter(([kind]) => kind === 'addItem'), [
+    ['addItem', draft.id, product.id], ['addItem', draft.id, second.id], ['addItem', draft.id, second.id],
+  ])
+  assert.equal(saved.items.length, 2)
 })
 
 test('Sales Staff creates a Return draft and adds a source line without confirmation access', async () => {

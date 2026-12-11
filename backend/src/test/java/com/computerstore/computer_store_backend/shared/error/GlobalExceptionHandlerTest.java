@@ -65,6 +65,12 @@ class GlobalExceptionHandlerTest {
     }
     @Test void notFoundUsesPublicContract() throws Exception { business("missing", 404, "RESOURCE_NOT_FOUND"); }
     @Test void conflictUsesPublicContract() throws Exception { business("conflict", 409, "BUSINESS_CONFLICT"); }
+    @Test void conflictCanIdentifyTheAffectedField() throws Exception {
+        mvc.perform(get("/fixture/field-conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUSINESS_CONFLICT"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("email"));
+    }
     private void business(String path, int statusCode, String code) throws Exception {
         mvc.perform(get("/fixture/" + path)).andExpect(status().is(statusCode))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -92,6 +98,10 @@ class GlobalExceptionHandlerTest {
         }
         @GetMapping("/fixture/conflict") void conflict() {
             throw new BusinessException(ErrorCode.BUSINESS_CONFLICT, "Public-safe detail.");
+        }
+        @GetMapping("/fixture/field-conflict") void fieldConflict() {
+            throw new BusinessException(ErrorCode.BUSINESS_CONFLICT, "This email is already in use.",
+                    List.of(new FieldErrorDetail("email", "This email is already in use.")));
         }
         @GetMapping("/fixture/failure") void failure() {
             throw new IllegalStateException("SQL password LEAK");

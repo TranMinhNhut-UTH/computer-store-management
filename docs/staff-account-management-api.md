@@ -20,7 +20,7 @@ The candidates for V10/V11 are exactly six `EMPLOYEE_*` codes and six `ADMIN` as
 
 - List accepts optional `q` (username/full name, literal wildcard characters), `active`, zero-based `page` and `size` from 1 to 100. Sort is full name then ID.
 - A staff response contains a decimal-string ID, username, full name, optional email and phone, active status, assigned role codes and the UTC update time. No password, hash, session data or entity graph is returned.
-- Create accepts `username`, `fullName`, optional `email` and `phone`, `password` and a unique, nonempty list of existing role codes. The username and email are normalized and unique. Passwords are preserved as entered and encoded with the existing BCrypt encoder. The upper bound is 72 UTF-8 bytes.
+- Create accepts `username`, `fullName`, required `email` and `phone`, `password` and a list containing exactly one existing role code. The username and email are normalized and unique. Phone is limited to 30 characters. Passwords are preserved as entered and encoded with the existing BCrypt encoder. The upper bound is 72 UTF-8 bytes.
 - Information update accepts only `fullName`, `email` and `phone`. Username and credentials stay fixed. Role assignment replaces the requested set and preserves unchanged assignment rows. Lifecycle operations change active status and preserve the user ID, all history, and role assignments. There is no delete, public registration, password reset or self-service profile endpoint.
 
 ## Account safety and evidence
@@ -28,6 +28,8 @@ The candidates for V10/V11 are exactly six `EMPLOYEE_*` codes and six `ADMIN` as
 The administration write transactions acquire the existing ADMIN role row lock before resolving the actor and target. READ COMMITTED lets a waiting writer see the preceding transaction's actor, role and status changes. The lock serializes bootstrap and administration writes that could affect the active-ADMIN invariant. An administrator cannot self-lock or remove their own ADMIN assignment. A mutation that would leave no active ADMIN returns `409`. The transaction rolls back if account creation or role assignment fails.
 
 Invalid input returns `400`. Missing or inactive identity returns `401`. Missing ADMIN, operation permissions, or CSRF return `403` when applicable. Missing records return `404`. Duplicate account identifiers and conflicting lifecycle changes return `409`. Locked accounts cannot log in.
+
+Updates must retain a value for each contact field already present. A legacy account with a missing contact field can keep that field empty. Duplicate identifiers return `409 BUSINESS_CONFLICT` with `fieldErrors` identifying `username` or `email`, including conflicts found when the database flushes the write.
 
 ### P01 session and role changes
 

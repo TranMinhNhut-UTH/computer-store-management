@@ -15,7 +15,7 @@ import com.computerstore.computer_store_backend.shared.error.ErrorCode;
 import com.computerstore.computer_store_backend.shared.pagination.ListPagination;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,7 +56,7 @@ public class InventoryReadService {
 
     public InventoryMovementPageResponse movements(int page, int size, String productId,
                                                     InventoryTransactionType type,
-                                                    LocalDateTime from, LocalDateTime to) {
+                                                    LocalDateTime from, LocalDateTime to, Sort.Direction direction) {
         permissions.requirePermission(INVENTORY_LEDGER_READ.code());
         if (to != null && from != null && to.isBefore(from)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Invalid inventory movement time range.");
@@ -66,7 +66,8 @@ public class InventoryReadService {
         }
         Long id = productId == null ? null : parseId(productId);
         var pagination = ListPagination.request(page, size, "occurredAt",
-                () -> new BusinessException(ErrorCode.VALIDATION_ERROR, "Invalid inventory pagination."));
+                () -> new BusinessException(ErrorCode.VALIDATION_ERROR, "Invalid inventory pagination."))
+                .withSort(Sort.by(direction, "occurredAt", "id"));
         var result = movements.search(id, type, from, to, pagination);
         return new InventoryMovementPageResponse(result.getContent().stream()
                 .map(InventoryReadService::movement).toList(),

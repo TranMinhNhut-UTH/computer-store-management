@@ -16,7 +16,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Object> business(BusinessException exception, WebRequest request) {
-        return response(exception.code(), exception.publicDetail(), List.of(), request);
+        return response(exception.code(), exception.publicDetail(), exception.fieldErrors(), request);
     }
 
     @ExceptionHandler(Exception.class)
@@ -61,7 +61,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private ResponseEntity<Object> response(ErrorCode code, String detail,
             List<FieldErrorDetail> errors, WebRequest request) {
         ProblemDetail problem = ApiProblems.create(code, detail, instance(request));
-        if (code == ErrorCode.VALIDATION_ERROR) problem.setProperty("fieldErrors", errors);
+        if (code == ErrorCode.VALIDATION_ERROR || !errors.isEmpty()) problem.setProperty("fieldErrors", errors);
         return ResponseEntity.status(code.status()).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
     }
 

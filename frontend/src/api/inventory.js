@@ -54,8 +54,9 @@ export function createInventoryClient(fetchRequest) {
       if (!data.items.every(validateBalance)) throw new ApiError(502)
       return data
     },
-    async getMovements({ page = 0, size = 20, productId: selectedProduct = '', type = '', from = '', to = '' } = {}, options) {
+    async getMovements({ page = 0, size = 20, productId: selectedProduct = '', type = '', from = '', to = '', direction = 'DESC' } = {}, options) {
       const id = productId(selectedProduct)
+      if (direction !== 'ASC' && direction !== 'DESC') throw new ApiError(400)
       if (type && !transactionTypes.has(type)) throw new ApiError(400)
       if (from && !Number.isFinite(Date.parse(from)) || to && !Number.isFinite(Date.parse(to))
           || from && to && from >= to) throw new ApiError(400)
@@ -65,6 +66,7 @@ export function createInventoryClient(fetchRequest) {
       if (type) params.set('type', type)
       if (from) params.set('from', from)
       if (to) params.set('to', to)
+      if (direction !== 'DESC') params.set('direction', direction)
       const data = await request(base + '/movements?' + params, options)
       validateListPage(data, page, size)
       if (!data.items.every(validateMovement)) throw new ApiError(502)
