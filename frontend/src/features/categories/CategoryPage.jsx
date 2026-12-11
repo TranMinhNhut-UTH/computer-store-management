@@ -166,7 +166,7 @@ export function CategoryPage({ client = categoryClient, permissions = [] }) {
             <td><div className="category-row-actions">
               <Button variant="secondary" onClick={() => openRecord(record, 'detail')} aria-label={`Xem danh mục ${record.code}`}>Xem</Button>
               {allowed('edit') && <Button variant="secondary" onClick={() => openRecord(record, 'edit')} aria-label={`Sửa danh mục ${record.code}`}>Sửa</Button>}
-              <ReactivateAction onBegin={()=>setNotice('')} record={record} allowed={permissions.includes('CATEGORY_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã sử dụng lại hồ sơ, giữ nguyên lịch sử.');setRefresh(v=>v+1)}} />
+              <ReactivateAction onBegin={()=>setNotice('')} record={record} allowed={permissions.includes('CATEGORY_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã kích hoạt lại hồ sơ, giữ nguyên lịch sử.');setRefresh(v=>v+1)}} />
                 {record.active && allowed('deactivate') && <Button variant="secondary" className="category-deactivate" onClick={() => openRecord(record, 'deactivate')} aria-label={`Ngừng sử dụng danh mục ${record.code}`}>Ngừng sử dụng</Button>}</div></td>
           </tr>)}</tbody></table>
         </div>

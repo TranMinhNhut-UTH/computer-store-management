@@ -70,6 +70,7 @@ class AuthenticationHttpTest {
         var account = mock(AppUser.class);
         when(account.getActive()).thenReturn(true);
         when(account.getUsername()).thenReturn("employee");
+        when(account.getFullName()).thenReturn("Nhân viên thử nghiệm");
         when(users.findById(9007199254740993L)).thenReturn(Optional.of(account));
         when(provider.supports(any())).thenReturn(true);
         when(provider.authenticate(any())).thenAnswer(invocation -> {
@@ -82,7 +83,7 @@ class AuthenticationHttpTest {
                 throw new BadCredentialsException("Internal credentials LEAK");
             }
             var current = users.findById(9007199254740993L).orElseThrow();
-            var principal = new EmployeePrincipal(9007199254740993L, "employee", "HASH_MUST_NOT_LEAK", true,
+            var principal = new EmployeePrincipal(9007199254740993L, "employee", current.getFullName(), "HASH_MUST_NOT_LEAK", true,
                     current.getSessionVersion());
             return UsernamePasswordAuthenticationToken.authenticated(principal, input.getCredentials(), List.of());
         });
@@ -128,6 +129,7 @@ class AuthenticationHttpTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value("9007199254740993"))
                 .andExpect(jsonPath("$.username").value("employee"))
+                .andExpect(jsonPath("$.fullName").value("Nhân viên thử nghiệm"))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.sessionId").doesNotExist())
@@ -406,9 +408,10 @@ class AuthenticationHttpTest {
                 .header(token.header(), token.token()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.userId").value("9007199254740993"))
                 .andExpect(jsonPath("$.username").value("employee"))
+                .andExpect(jsonPath("$.fullName").value("Nhân viên thử nghiệm"))
                 .andExpect(content().string(not(containsString("HASH_MUST_NOT_LEAK")))).andReturn();
         var session = (MockHttpSession) result.getRequest().getSession(false);
-        assertEquals(2, json.readTree(result.getResponse().getContentAsString()).size());
+        assertEquals(3, json.readTree(result.getResponse().getContentAsString()).size());
         assertFalse(json.readTree(result.getResponse().getContentAsString()).has("sessionId"));
         return session;
     }

@@ -7,10 +7,7 @@
   justify-content: space-between;
   min-height: 100%;
   padding: clamp(var(--csm-space-8), 5vw, var(--csm-space-16));
-  background:
-    radial-gradient(circle at 85% 15%, color-mix(in srgb, var(--csm-primary) 18%, transparent), transparent 55%),
-    radial-gradient(circle at 15% 85%, color-mix(in srgb, var(--csm-primary) 12%, transparent), transparent 50%),
-    var(--csm-primary-soft);
+  background: var(--csm-primary-soft);
   color: var(--csm-text);
   border-right: 1px solid var(--csm-border);
   overflow: hidden;
@@ -41,7 +38,7 @@
   font-weight: 700;
   letter-spacing: .1em;
 }
-.brand-panel h1 { margin: 0; font-size: clamp(2.1rem, 4vw, 3.6rem); line-height: 1.08; font-weight: 700; letter-spacing: -.045em; }
+.brand-panel h1 { margin: 0; font-size: clamp(1.85rem, 3vw, 2.75rem); line-height: 1.08; font-weight: 700; letter-spacing: -.045em; }
 .title-dot { color: var(--csm-primary); }
 .brand-description { max-width: 400px; margin: var(--csm-space-6) 0 0; color: var(--csm-text); font-size: var(--csm-font-md); line-height: 1.75; }
 .brand-highlights {
@@ -74,7 +71,7 @@
   border: 1px solid var(--csm-border);
   border-top: 3px solid var(--csm-primary);
   border-radius: var(--csm-radius-card);
-  box-shadow: var(--csm-shadow-lg);
+  box-shadow: var(--csm-shadow-sm);
 }
 .section-label { font-size: var(--csm-font-xs); letter-spacing: .12em; font-weight: 700; color: var(--csm-primary); }
 .auth-card h2 { margin: var(--csm-space-3) 0 var(--csm-space-2); font-size: var(--csm-font-title); font-weight: 700; letter-spacing: -.03em; line-height: 1.25; }
@@ -95,24 +92,6 @@
   border-color: var(--csm-focus);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--csm-focus) 16%, transparent);
 }
-.password-field { position: relative; }
-.password-field input { padding-right: var(--csm-space-20); }
-.password-toggle {
-  position: absolute;
-  right: var(--csm-space-2);
-  top: 50%;
-  transform: translateY(-50%);
-  min-width: var(--csm-space-12);
-  height: 36px;
-  padding: 0 var(--csm-space-3);
-  background: var(--csm-subtle-bg);
-  border: 1px solid var(--csm-border);
-  border-radius: 6px;
-  color: var(--csm-text);
-  font-size: var(--csm-font-xs);
-  font-weight: 600;
-}
-.password-toggle:not(:disabled):hover { background: var(--csm-hover); border-color: var(--csm-primary); }
 .primary-button {
   position: relative;
   display: flex;

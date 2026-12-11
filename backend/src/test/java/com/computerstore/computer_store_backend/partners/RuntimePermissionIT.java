@@ -62,12 +62,33 @@ class RuntimePermissionIT {
             assertTrue(snapshot(db).get("permission").containsAll(compatible.get("permission")));assertTrue(snapshot(db).get("role_permission").containsAll(compatible.get("role_permission")));
             var complete=snapshot(db);assertEquals(0,flyway.migrate().migrationsExecuted);apply(source);assertEquals(complete,snapshot(db));
             for(String role:List.of("ADMIN","MANAGER","SALES_STAFF","WAREHOUSE_STAFF"))StaffManagementIT.fixture(db,"v19."+role.toLowerCase(Locale.ROOT),role);
+            db.update("INSERT INTO category (id,code,name,created_at,updated_at) VALUES (901,'SEARCH','Search fixture',NOW(6),NOW(6))");
+            db.update("""
+                INSERT INTO product (id,sku,name,category_id,selling_price,is_active,min_stock_level,created_at,updated_at)
+                VALUES (901,'CPU-1','Linh kiện',901,1,TRUE,2,NOW(6),NOW(6)),
+                       (902,'MEM-2','CPU phụ kiện',901,1,TRUE,2,NOW(6),NOW(6)),
+                       (903,'CPU-3','Sản phẩm ẩn',901,1,FALSE,2,NOW(6),NOW(6)),
+                       (904,'USB-4','Bộ chuyển',901,1,TRUE,2,NOW(6),NOW(6))
+                """);
+            db.update("""
+                INSERT INTO inventory (product_id,quantity_on_hand,created_at,updated_at)
+                VALUES (901,0,NOW(6),NOW(6)), (902,5,NOW(6),NOW(6)), (903,0,NOW(6),NOW(6)), (904,1,NOW(6),NOW(6))
+                """);
             try(var app=StaffManagementIT.runApp(mysql,0)) {
                 int port=((org.springframework.boot.web.server.context.WebServerApplicationContext)app).getWebServer().getPort();
                 StaffManagementIT.expect(401,new StaffManagementIT.Session(port).read("/api/v1/inventory/balances"));
                 for(String role:List.of("ADMIN","MANAGER","SALES_STAFF","WAREHOUSE_STAFF")) {
                     var session=new StaffManagementIT.Session(port);session.login("v19."+role.toLowerCase(Locale.ROOT));
-                    StaffManagementIT.expect(200,session.read("/api/v1/inventory/balances"));
+                    String balances = "/api/v1/inventory/balances";
+                    assertEquals(3, StaffManagementIT.expect(200,session.read(balances)).get("totalElements").asInt());
+                    var matches = StaffManagementIT.expect(200,session.read(balances+"?q=cpu&size=1&page=1"));
+                    assertEquals(2, matches.get("totalElements").asInt());
+                    assertEquals("MEM-2", matches.get("items").get(0).get("sku").asText());
+                    for (String filter : List.of("LOW", "OUT")) {
+                        var filtered = StaffManagementIT.expect(200,session.read(balances+"?q=cpu&filter="+filter));
+                        assertEquals(1, filtered.get("totalElements").asInt());
+                        assertEquals("CPU-1", filtered.get("items").get(0).get("sku").asText());
+                    }
                     boolean warehouseRead=role.equals("MANAGER")||role.equals("WAREHOUSE_STAFF");
                     StaffManagementIT.expect(warehouseRead?200:403,session.read("/api/v1/inventory/movements"));
                     StaffManagementIT.expect(warehouseRead?200:403,session.read("/api/v1/purchases"));

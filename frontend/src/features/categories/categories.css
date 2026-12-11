@@ -10,7 +10,7 @@
   border: 1px solid var(--csm-border);
   border-radius: var(--csm-radius-control);
 }
-.category-filters input, .category-filters select, .category-dialog input, .category-dialog textarea { width: 100%; min-width: 0; }
+.category-filters input, .category-filters select, .category-dialog input:where(:not([type=checkbox], [type=radio])), .category-dialog textarea { width: 100%; min-width: 0; }
 .category-table-region {
   overflow-x: auto;
   border: 1px solid var(--csm-border);
@@ -30,7 +30,7 @@
   color: var(--csm-muted);
   white-space: nowrap;
 }
-.category-table td { padding: var(--csm-space-3) var(--csm-space-4); border-bottom: 1px solid var(--csm-border); vertical-align: middle; overflow-wrap: anywhere; max-width: 270px; }
+.category-table td { padding: var(--csm-space-2) var(--csm-space-3); border-bottom: 1px solid var(--csm-border); vertical-align: middle; overflow-wrap: anywhere; max-width: 270px; }
 .category-table thead { background: var(--csm-table-header-bg); }
 .category-table tbody tr { transition: background-color var(--csm-transition); }
 .category-table tbody tr:last-child td { border-bottom: 0; }
@@ -111,3 +111,21 @@
 }
 .category-dialog dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .category-dialog dt { margin: 0; font-weight: 600; color: var(--csm-muted); font-size: var(--csm-font-sm); }
+
+.category-dialog--wide { width: min(1100px, calc(100% - 32px)); }
+.category-dialog-body > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--csm-card-bg);
+  padding-top: var(--csm-space-2);
+}
+.category-dialog-body > form > footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--csm-card-bg);
+  padding-bottom: var(--csm-space-2);
+}
+
+.category-table th[scope=row] { text-transform: none; }

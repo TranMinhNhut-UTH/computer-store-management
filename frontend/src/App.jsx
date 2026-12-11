@@ -5,6 +5,8 @@ import { observeSessionRejection } from './api/client.js'
 import { ThemeToggle } from './theme/ThemeToggle.jsx'
 import { AppLayout } from './app/AppLayout.jsx'
 import { LoadingState } from './components/ui/LoadingState.jsx'
+import { PasswordInput } from './components/ui/PasswordInput.jsx'
+import { RequiredMark } from './components/ui/TextInput.jsx'
 import { navigateTo } from './app/navigation.js'
 
 function errorMessage(error, action) {
@@ -31,7 +33,6 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const operationInFlight = useRef(false)
   const stopObservingSession = useRef(null)
   const focusSignIn = useRef(false)
@@ -43,7 +44,6 @@ export default function App() {
       focusSignIn.current = true
       replaceSession(null)
       setPassword('')
-      setShowPassword(false)
       setNotice('')
       setError(errorMessage(new ApiError(401), 'session'))
     }) : null
@@ -93,7 +93,6 @@ export default function App() {
     setNotice('')
     const credentials = { username, password }
     setPassword('')
-    setShowPassword(false)
     try {
       await authClient.login(credentials)
       const current = await authClient.getCurrentUser()
@@ -190,15 +189,12 @@ export default function App() {
             <form onSubmit={handleLogin} aria-busy={busy === 'login'} aria-describedby={error ? 'auth-error' : undefined}>
               <fieldset disabled={Boolean(busy) || !initialized}>
                 <div className="field-group">
-                  <label htmlFor="username">Tên đăng nhập</label>
+                  <label htmlFor="username">Tên đăng nhập<RequiredMark /></label>
                   <input ref={loginName} id="username" name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={username} onChange={event => setUsername(event.target.value)} placeholder="Nhập tên đăng nhập" />
                 </div>
                 <div className="field-group">
-                  <label htmlFor="password">Mật khẩu</label>
-                  <div className="password-field">
-                    <input id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} placeholder="Nhập mật khẩu" />
-                    <button className="password-toggle" type="button" aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>{showPassword ? 'Ẩn' : 'Hiện'}</button>
-                  </div>
+                  <label htmlFor="password">Mật khẩu<RequiredMark /></label>
+                  <PasswordInput id="password" name="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} placeholder="Nhập mật khẩu" />
                 </div>
                 <button className="primary-button" type="submit">{busy === 'login' ? <><span className="spinner" aria-hidden="true" />Đang đăng nhập…</> : <>Đăng nhập<ArrowIcon /></>}</button>
               </fieldset>

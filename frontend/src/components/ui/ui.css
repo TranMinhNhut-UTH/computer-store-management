@@ -297,3 +297,39 @@
 }
 
 .dashboard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
+
+.csm-required { color: var(--csm-error); }
+.csm-field-optional { color: var(--csm-muted); font-weight: 400; }
+.csm-password-control { position: relative; min-width: 0; }
+.csm-password-control input { width: 100%; padding-inline-end: 44px; }
+.csm-password-control .csm-password-toggle {
+  position: absolute;
+  inset: 4px 4px 4px auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--csm-muted);
+}
+.csm-password-toggle:not(:disabled):hover { color: var(--csm-text); background: var(--csm-hover); }
+.csm-selector-panel { display: grid; gap: var(--csm-space-2); min-width: 0; }
+.csm-selector-pages { display: flex; align-items: center; flex-wrap: wrap; gap: var(--csm-space-2); }
+.csm-selector > button { overflow-wrap: anywhere; }
+
+.reports-kpi, .reports-breakdown { min-width: 0; }
+.reports-kpi :is(strong, dd), .reports-inventory-metrics dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.reports-table { max-width: 100%; overflow-x: auto; }
+.reports-table th, .reports-table td { overflow-wrap: anywhere; }
+@media (min-width: 1024px) {
+  .csm-button { min-height: 38px; padding-inline: var(--csm-space-3); }
+  .csm-card { padding: var(--csm-space-4); }
+}
+
+.csm-quantity-positive { color: var(--csm-success); font-weight: 650; }
+.csm-quantity-negative { color: var(--csm-error); font-weight: 650; }
+:is(.category-filters, .purchase-filters, .sales-filters, .reports-movement-filters) :is(input, select, button) {
+  min-height: var(--csm-control-height);
+}
+.csm-date-format { font-size: .75rem; font-weight: 400; color: var(--csm-muted); }

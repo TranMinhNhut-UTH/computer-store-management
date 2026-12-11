@@ -45,7 +45,7 @@ async function render(permissions, currentUserId = '20') {
 test('approval action is hidden for the proposal author but available to a distinct approver', async () => {
   await render(['ADJUSTMENT_READ', 'ADJUSTMENT_APPROVE'], '10')
   await click([...container.querySelectorAll('button')].find(button => button.textContent.includes('Chi tiết')))
-  assert.match(container.textContent, /-9007199254740993/)
+  assert.match(container.textContent, /-9\.007\.199\.254\.740\.993/)
   assert.equal([...container.querySelectorAll('button')].some(button => button.textContent.includes('Duyệt')), false)
   await click([...container.querySelectorAll('button')].find(button => button.textContent.includes('Quay lại danh sách')))
 
@@ -78,19 +78,53 @@ test('only a different actor sees Reject and only the proposer sees Cancel', asy
   assert.ok(button('Xác nhận từ chối'))
 })
 
-test('the proposal picker can reach pending stocktakes on later pages', async () => {
-  const stocktakesApi = { async list({ page, size }) {
-    return { page, size, totalElements: 21, totalPages: 2, items: [
-      page === 0 ? { id: '69', stocktakeNo: 'ST-69', status: 'COMPLETED' }
-        : { id: '70', stocktakeNo: 'ST-70', status: 'PENDING_APPROVAL' },
-    ] }
-  } }
+test('the proposal picker loads later pages, excludes pending proposals and previews exact variances', async () => {
+  const reads = [], detailReads = []
+  const headers = [
+    ...Array.from({ length:99 }, (_, index) => ({ id:String(100 + index), stocktakeNo:'ST-' + (100 + index), status:'COMPLETED' })),
+    { id:'70', stocktakeNo:'ST-70', status:'PENDING_APPROVAL' },
+    { id:'71', stocktakeNo:'ST-71', status:'PENDING_APPROVAL' },
+  ]
+  const stocktake = {
+    id:'71', stocktakeNo:'ST-71', status:'PENDING_APPROVAL', performedBy:'warehouse',
+    startedAt:'2026-12-04T04:00:00Z', completedAt:null, notes:null,
+    items:[
+      { id:'711', productId:'9', sku:'SKU-9', productName:'Product 9', systemQuantity:'9007199254740994', countedQuantity:'1', variance:'-9007199254740993', restrictionStatus:'WAITING_FOR_ADJUSTMENT' },
+      { id:'712', productId:'10', sku:'SKU-10', productName:'Product 10', systemQuantity:'2', countedQuantity:'5', variance:'3', restrictionStatus:'WAITING_FOR_ADJUSTMENT' },
+      { id:'713', productId:'11', sku:'SKU-11', productName:'Product 11', systemQuantity:'4', countedQuantity:'4', variance:'0', restrictionStatus:'RELEASED' },
+    ],
+  }
+  const stocktakesApi = {
+    async list({ page, size }) {
+      reads.push({ page, size })
+      return { page, size, totalElements:headers.length, totalPages:Math.ceil(headers.length / size),
+        items:headers.slice(page * size, (page + 1) * size) }
+    },
+    async detail(id) { detailReads.push(id); assert.equal(id, '71'); return stocktake },
+  }
+  const list = client.list
+  client.list = async query => ({ ...await list(query), size:query.size })
   await act(async () => root.render(createElement(AdjustmentPage, {
     permissions: ['ADJUSTMENT_READ', 'ADJUSTMENT_PROPOSE'], currentUserId: '10', client, stocktakesApi,
   })))
   const button = label => [...container.querySelectorAll('button')].find(node => node.textContent.includes(label))
-  await click(button('Tạo proposal từ kiểm kê'))
-  assert.equal(container.querySelector('option[value="69"]'), null)
-  await click(button('Trang sau'))
-  assert.equal(container.querySelector('option[value="70"]').textContent, 'ST-70')
+  await click(button('Tạo phiếu điều chỉnh'))
+  assert.deepEqual(reads, [{ page:0, size:100 }, { page:1, size:100 }])
+  assert.deepEqual(detailReads, ['71'])
+  assert.equal(container.querySelector('option[value="100"]'), null)
+  assert.equal(container.querySelector('option[value="70"]'), null)
+  assert.equal(container.querySelector('option[value="71"]').textContent, 'ST-71')
+  assert.match(container.textContent, /1 phiếu kiểm kê đủ điều kiện/)
+  await act(async () => {
+    const select = container.querySelector('select')
+    select.value = '71'
+    select.dispatchEvent(new window.Event('change', { bubbles:true }))
+  })
+  const preview = container.querySelector('[aria-label="Xem trước điều chỉnh"]')
+  assert.equal(preview.querySelectorAll('tbody tr').length, 2)
+  const cells = [...preview.querySelector('tbody tr').children].map(cell => cell.textContent)
+  assert.deepEqual(cells, ['SKU-9Product 9', '9007199254740994', '1', '-9.007.199.254.740.993'])
+  assert.match(preview.textContent, /SKU-10Product 1025\+3/)
+  assert.equal(preview.querySelectorAll('input,select,textarea').length, 0)
+  assert.equal(calls.length, 0)
 })

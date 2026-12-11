@@ -18,4 +18,5 @@ public record InventoryMovementResponse(
         String reversalOfTransactionId,
         String reversalReason,
         String note,
-        Instant createdAt) {}
+        Instant createdAt,
+        String sourceDocumentNo) {}

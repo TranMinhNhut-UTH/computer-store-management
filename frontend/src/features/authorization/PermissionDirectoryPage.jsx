@@ -20,14 +20,14 @@ function Directory({ client }) {
     return () => controller.abort()
   }, [client, retry])
   return <section className="category-page">
-    <PageHeader title="Vai trò & phân quyền" description="Policy V1 và grants thực tế từ server. Chỉ xem; không chỉnh vai trò hoặc cấp quyền tại đây." />
+    <PageHeader title="Vai trò & phân quyền" description="Xem quyền hiện được cấp cho từng vai trò." />
     {state.loading && <LoadingState label="Đang tải phân quyền…" />}
     {state.error && <div role="alert">{state.error.status === 403 ? 'Không có quyền xem phân quyền.' : 'Không tải được phân quyền.'} <Button onClick={() => setRetry(x => x + 1)}>Thử lại</Button></div>}
     {state.data && <Card>
       {state.data.uncataloguedCodes.length > 0 && <p role="alert">Có mã runtime ngoài catalog; cần kiểm tra rollout.</p>}
       <div className="category-table-region" role="region" tabIndex={0} aria-label="Ma trận phân quyền">
         <table className="category-table"><thead><tr><th scope="col">Chức năng</th><th scope="col">Policy / runtime</th>
-          {state.data.roles.map(role => <th scope="col" key={role.code}>{role.name}<br /><small>{role.code}</small></th>)}</tr></thead>
+          {state.data.roles.map(role => <th scope="col" key={role.code}>{role.name}</th>)}</tr></thead>
           <tbody>{state.data.items.map(item => <tr key={item.code}>
             <th scope="row">{permissionLabels[item.code] ?? item.code}<br /><small>{item.code}</small></th>
             <td>{item.policyStatus === 'APPROVED' ? 'Đã duyệt' : 'Không cấp trong V1'}<br /><small>{item.registered ? 'Đã đăng ký runtime' : 'Chưa đăng ký runtime'}</small></td>

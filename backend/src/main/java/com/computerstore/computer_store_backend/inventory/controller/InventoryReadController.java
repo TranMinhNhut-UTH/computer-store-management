@@ -25,8 +25,9 @@ public class InventoryReadController {
     public InventoryBalancePageResponse balances(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(defaultValue = "ALL") InventoryReadService.BalanceFilter filter) {
-        return inventory.balances(page, size, filter);
+            @RequestParam(defaultValue = "ALL") InventoryReadService.BalanceFilter filter,
+            @RequestParam(required = false) String q) {
+        return inventory.balances(page, size, filter, q);
     }
 
     @GetMapping("/movements")

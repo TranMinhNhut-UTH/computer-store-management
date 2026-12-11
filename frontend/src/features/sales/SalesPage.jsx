@@ -1,3 +1,4 @@
+import { DateFormatHint } from '../../components/ui/TextInput.jsx'
 import { ProductAvailability } from './ProductAvailability.jsx'
 import { SearchSelect } from '../../components/ui/SearchSelect.jsx'
 import { DocumentCode } from '../../components/ui/DocumentCode.jsx'
@@ -20,9 +21,8 @@ import { LoadingState } from '../../components/ui/LoadingState.jsx'
 import { PageHeader } from '../../components/ui/PageHeader.jsx'
 import { RecordPagination } from '../../components/ui/RecordPagination.jsx'
 import { StatusBadge } from '../../components/ui/StatusBadge.jsx'
-import { TextInput } from '../../components/ui/TextInput.jsx'
+import { RequiredMark, TextInput } from '../../components/ui/TextInput.jsx'
 import { formatVietnameseDate } from '../../format/vietnameseDate.js'
-import { CategoryDialog } from '../categories/CategoryDialog.jsx'
 import '../categories/categories.css'
 import { SalesReturnsPanel } from './SalesReturnsPanel.jsx'
 import './sales.css'
@@ -34,6 +34,19 @@ const actionPermission = {
 }
 const emptyForm = { customerId: '', notes: '', productId: '', quantity: '1' }
 const validDraftQuantity = value => /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n
+const estimatedLineTotal = line => validDraftQuantity(line.quantity) ? BigInt(line.sellingPrice) * BigInt(line.quantity) : 0n
+const orderSteps = ['Đơn nháp', 'Xác nhận và xuất kho', 'Bàn giao và hoàn tất']
+
+function OrderProgress({ status }) {
+  const current = ['DRAFT', 'CONFIRMED', 'COMPLETED'].indexOf(status)
+  if (current < 0) return null
+  return <ol className="sales-workflow" aria-label="Tiến trình đơn">
+    {orderSteps.map((step, index) => <li key={step} aria-current={current === index ? 'step' : undefined}
+      data-state={current > index ? 'done' : current === index ? 'current' : 'pending'}>
+      <span className="sales-step-number" aria-hidden="true">{current > index ? '✓' : index + 1}</span>{step}
+    </li>)}
+  </ol>
+}
 
 function errorText(error) {
   switch (error?.status) {
@@ -48,12 +61,15 @@ function errorText(error) {
 }
 
 export function SalesPage({ permissions = [], client = salesClient, customersApi = customerClient,
-  productsApi = productClient, returnsApi = salesReturnsClient, paymentsApi = paymentClient }) {
+  productsApi = productClient, returnsApi = salesReturnsClient, paymentsApi = paymentClient, inboxRequest }) {
+  const [targetReturnId, setTargetReturnId] = useState(null)
   const [query, setQuery] = useState({ status: '', from: '', to: '', q: '', creator: '', page: 0 })
   const draftProgress=useRef(null)
   const [draftLines,setDraftLines]=useState([])
   const [chosenProduct,setChosenProduct]=useState(null)
   const [chosenCustomer,setChosenCustomer]=useState(null)
+  const [pickerRevision, setPickerRevision] = useState(0)
+  const composer = useRef(null)
   const [uncertainCreate,setUncertainCreate]=useState(false)
   const [reload, setReload] = useState(0)
   const [list, setList] = useState(null)
@@ -61,8 +77,6 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
   const [record, setRecord] = useState(null)
   const [values, setValues] = useState(emptyForm)
   const [cancelReason, setCancelReason] = useState('')
-  const [customers, setCustomers] = useState([])
-  const [products, setProducts] = useState([])
   const [lineValues, setLineValues] = useState({})
   const [failure, setFailure] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -71,6 +85,10 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
   const ready = list?.query === query && list.reload === reload
   const result = ready ? list.result : null
   const can = action => permissions.includes(actionPermission[action])
+
+  useEffect(() => {
+    if (pickerRevision && dialog?.action === 'create') composer.current?.querySelector('.csm-selector > button')?.focus()
+  }, [pickerRevision, dialog?.action])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -92,12 +110,23 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
 
   async function openCreate() {
     draftProgress.current=null;setDraftLines([]);setChosenProduct(null);setChosenCustomer(null);setUncertainCreate(false)
+    setPickerRevision(0)
     setFailure(null); setNotice(''); setValues(emptyForm); setDialog({ action: 'create', loading: true })
     try { await resources(); setDialog({ action: 'create' }) }
     catch (error) { setFailure(error); setDialog({ action: 'create' }) }
   }
 
-  async function openDetail(id) {
+  function addDraftLine() {
+    if (saving || draftProgress.current || uncertainCreate || !chosenProduct
+        || !validDraftQuantity(values.quantity) || draftLines.some(line => line.id === chosenProduct.id)) return
+    setDraftLines(previous => [...previous, { ...chosenProduct, quantity: values.quantity }])
+    setChosenProduct(null)
+    setValues(previous => ({ ...previous, quantity: '1' }))
+    setPickerRevision(previous => previous + 1)
+  }
+
+  async function openDetail(id, returnId = null) {
+    setTargetReturnId(returnId)
     setFailure(null); setNotice(''); setRecord(null); setDialog({ action: 'detail', loading: true })
     try {
       const data = await client.detail(id)
@@ -202,12 +231,15 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
     return can(action) && actions.includes(actionPermission[action])
   }
   const status = item => labels[item.status] ?? item.status
+  const draftLocked = saving || Boolean(draftProgress.current) || uncertainCreate
+  const canEditLines = record?.status === 'DRAFT' && actionAllowed('update')
+  const showReturns = record?.status === 'COMPLETED' && permissions.includes('RETURN_READ')
 
   return <section className="category-page sales-page">
-    <PageHeader title="Quản lý đơn bán" description="Tạo đơn nháp, quản lý dòng hàng và xác nhận xuất kho."
-      actions={actionAllowed('create') && <Button onClick={openCreate}>Tạo đơn bán</Button>} />
+    {!dialog && <PageHeader title="Quản lý đơn bán" description="Tạo đơn nháp, quản lý dòng hàng và xác nhận xuất kho."
+      actions={actionAllowed('create') && <Button onClick={openCreate}>Tạo đơn bán</Button>} />}
     {notice && <SuccessNotice>{notice}</SuccessNotice>}
-    <div hidden={Boolean(dialog)}><ReturnInbox permissions={permissions} onOpen={openDetail} />
+    <div hidden={Boolean(dialog)}><ReturnInbox permissions={permissions} onOpen={openDetail} refreshKey={reload} request={inboxRequest} />
     <Card aria-label="Danh sách đơn bán">
       <form className="sales-filters" aria-label="Lọc đơn bán" onSubmit={e=>e.preventDefault()}>
         <TextInput label="Tìm mã đơn hoặc khách hàng" value={query.q} onChange={e=>setQuery({...query,q:e.target.value,page:0})}/>
@@ -218,10 +250,10 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
           <option value="">Tất cả</option>{Object.entries(labels).map(([key, value]) =>
             <option key={key} value={key}>{value}</option>)}
         </select></label>
-        <label>Từ (giờ Việt Nam)<input type="datetime-local" value={query.from} onChange={event => setQuery({
+        <label>Từ (giờ Việt Nam)<DateFormatHint /><input type="datetime-local" value={query.from} onChange={event => setQuery({
           ...query, from: event.target.value, page: 0,
         })} /></label>
-        <label>Đến (giờ Việt Nam, không gồm)<input type="datetime-local" value={query.to} onChange={event => setQuery({
+        <label>Đến (giờ Việt Nam, không gồm)<DateFormatHint /><input type="datetime-local" value={query.to} onChange={event => setQuery({
           ...query, to: event.target.value, page: 0,
         })} /></label>
       </form>
@@ -252,13 +284,12 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
       : dialog.action === 'edit' ? 'Sửa thông tin đơn bán'
         : dialog.action === 'add-item' ? 'Thêm dòng hàng'
           : dialog.action === 'cancel' ? 'Hủy đơn bán' : 'Chi tiết đơn bán'}
-      titleId="sales-dialog-title" fallbackFocusId="page-title" busy={saving}
-      ready={!dialog.loading} onClose={close}>
+      busy={saving} onClose={close}>
       {dialog.loading && <LoadingState label="Đang tải dữ liệu đơn bán…" />}
       {failure && <p role="alert" className="message message-error">{errorText(failure)}</p>}
       {dialog.action === 'cancel' && <form onSubmit={submit}>
         <fieldset disabled={saving}>
-          <label className="csm-field">Lý do hủy
+          <label className="csm-field">Lý do hủy<RequiredMark />
             <textarea required maxLength={500} value={cancelReason}
               onChange={event => setCancelReason(event.target.value)} />
           </label>
@@ -270,65 +301,149 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
           <Button type="submit" loading={saving}>Xác nhận hủy đơn</Button></footer>
       </form>}
       {(dialog.action === 'create' || dialog.action === 'edit') && <form onSubmit={submit}>
-        <fieldset disabled={saving}>
-          <SearchSelect label="Khách hàng (không bắt buộc)" value={values.customerId} selectedLabel={chosenCustomer?.fullName??record?.customerName} client={customersApi} labelFor={item=>`${item.code} — ${item.fullName}`} onChange={customerId=>setValues({...values,customerId})} onSelect={setChosenCustomer} disabled={Boolean(draftProgress.current)}/>
-          <TextInput disabled={Boolean(draftProgress.current)&&dialog.action==='create'} label="Ghi chú" maxLength={1000} value={values.notes}
-            onChange={event => setValues({ ...values, notes: event.target.value })} />
+        <fieldset className="sales-customer-fields" disabled={saving}>
+          <SearchSelect label="Khách hàng (không bắt buộc)" value={values.customerId}
+            selectedLabel={chosenCustomer?.fullName ?? record?.customerName} client={customersApi}
+            labelFor={item => item.code + ' — ' + item.fullName}
+            onChange={customerId => setValues(previous => ({ ...previous, customerId }))}
+            onSelect={setChosenCustomer} disabled={Boolean(draftProgress.current) && dialog.action === 'create'} />
+          <TextInput disabled={Boolean(draftProgress.current) && dialog.action === 'create'}
+            label="Ghi chú" optional maxLength={1000} value={values.notes}
+            onChange={event => setValues(previous => ({ ...previous, notes: event.target.value }))} />
         </fieldset>
-        {dialog.action==='create'&&<section aria-label="Dòng hàng nháp">
-          <SearchSelect label="Sản phẩm" value={chosenProduct?.id??''} selectedLabel={chosenProduct?.name} client={productsApi} labelFor={x=>`${x.sku} — ${x.name}`} onChange={()=>{}} onSelect={setChosenProduct}/>
-          {chosenProduct&&<><p>Giá tạm tính: {formatVnd(chosenProduct.sellingPrice)}</p><ProductAvailability productId={chosenProduct.id} permissions={permissions}/><TextInput label="Số lượng thêm" inputMode="numeric" value={values.quantity} onChange={e=>setValues({...values,quantity:e.target.value})}/><Button variant="secondary" disabled={saving||!(/^[1-9][0-9]{0,18}$/.test(values.quantity))||draftLines.some(x=>x.id===chosenProduct.id)} onClick={()=>setDraftLines([...draftLines,{...chosenProduct,quantity:values.quantity}])}>Thêm vào đơn nháp</Button></>}
-          {draftLines.map((line,index)=><div className="sales-line" key={line.id}><strong>{line.sku} — {line.name}</strong><TextInput label={`Số lượng nháp ${line.sku}`} value={line.quantity} inputMode="numeric" disabled={Boolean(draftProgress.current)} onChange={e=>setDraftLines(draftLines.map((x,i)=>i===index?{...x,quantity:e.target.value}:x))}/><span>{formatVnd(BigInt(line.sellingPrice)*BigInt(/^[1-9][0-9]*$/.test(line.quantity)?line.quantity:'0'))}</span><Button variant="secondary" disabled={Boolean(draftProgress.current)} onClick={()=>setDraftLines(draftLines.filter((_,i)=>i!==index))}>Bỏ dòng</Button></div>)}
-          <p>Tổng tạm tính: {formatVnd(draftLines.reduce((sum,x)=>sum+BigInt(x.sellingPrice)*BigInt(/^[1-9][0-9]*$/.test(x.quantity)?x.quantity:'0'),0n))}</p>
-          {draftProgress.current&&<p role="status">Đã có đơn nháp {draftProgress.current.orderNo}. Thử lại đối chiếu dòng đã lưu, không tạo đơn mới.</p>}
-          {uncertainCreate&&<p role="alert">Chưa xác định kết quả tạo đơn. Quay về danh sách kiểm tra trước; không tự gửi lại để tránh tạo trùng.</p>}
+        {dialog.action === 'create' && <section ref={composer} className="sales-composer" aria-label="Dòng hàng nháp">
+          <h3>Thêm sản phẩm</h3>
+          <div className="sales-composer-controls">
+            <SearchSelect key={pickerRevision} label="Sản phẩm" value={chosenProduct?.id ?? ''}
+              selectedLabel={chosenProduct ? chosenProduct.sku + ' — ' + chosenProduct.name : undefined}
+              client={productsApi} labelFor={item => item.sku + ' — ' + item.name}
+              disabled={draftLocked} onChange={() => {}} onSelect={setChosenProduct} />
+            <TextInput id="sales-add-quantity" label="Số lượng thêm" inputMode="numeric" value={values.quantity}
+              disabled={draftLocked || !chosenProduct}
+              error={chosenProduct && !validDraftQuantity(values.quantity) ? 'Nhập số lượng nguyên dương hợp lệ.' : undefined}
+              onChange={event => setValues(previous => ({ ...previous, quantity: event.target.value }))} />
+            <Button variant="secondary" onClick={addDraftLine}
+              disabled={draftLocked || !chosenProduct || !validDraftQuantity(values.quantity)
+                || draftLines.some(line => line.id === chosenProduct.id)}>Thêm sản phẩm</Button>
+          </div>
+          {chosenProduct && <div className="sales-product-preview">
+            <span>Giá tạm tính: <strong>{formatVnd(chosenProduct.sellingPrice)}</strong></span>
+            <ProductAvailability productId={chosenProduct.id} permissions={permissions} />
+          </div>}
+          {chosenProduct && draftLines.some(line => line.id === chosenProduct.id)
+            && <p className="csm-muted">Sản phẩm đã có trong đơn. Chỉnh số lượng ở bảng bên dưới.</p>}
+          <h3>Sản phẩm đã thêm <span className="sales-count">{draftLines.length}</span></h3>
+          {draftLines.length ? <div className="sales-table-region" role="region" aria-label="Sản phẩm dự kiến" tabIndex={0}>
+            <table className="sales-item-table">
+              <thead><tr><th scope="col">Sản phẩm / SKU</th><th scope="col">Số lượng</th><th scope="col">Đơn giá tạm tính</th>
+                <th scope="col">Thành tiền</th><th scope="col">Thao tác</th></tr></thead>
+              <tbody>{draftLines.map(line => <tr key={line.id}>
+                <th scope="row">{line.name}<small>{line.sku}</small></th>
+                <td><TextInput label={'Số lượng nháp ' + line.sku} value={line.quantity} inputMode="numeric"
+                  disabled={draftLocked} error={!validDraftQuantity(line.quantity) ? 'Số lượng không hợp lệ.' : undefined}
+                  onChange={event => {
+                    const quantity = event.target.value
+                    setDraftLines(previous => previous.map(item => item.id === line.id ? { ...item, quantity } : item))
+                  }} /></td>
+                <td>{formatVnd(line.sellingPrice)}</td><td>{formatVnd(estimatedLineTotal(line))}</td>
+                <td><Button variant="secondary" disabled={draftLocked} aria-label={'Bỏ dòng ' + line.sku}
+                  onClick={() => setDraftLines(previous => previous.filter(item => item.id !== line.id))}>Bỏ dòng</Button></td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <p className="sales-empty-lines">Chưa có sản phẩm. Chọn SKU, nhập số lượng rồi bấm Thêm sản phẩm.</p>}
+          {draftProgress.current && <p role="status">Đã có đơn nháp {draftProgress.current.orderNo}. Thử lại đối chiếu dòng đã lưu, không tạo đơn mới.</p>}
+          {uncertainCreate && <p role="alert">Chưa xác định kết quả tạo đơn. Quay về danh sách kiểm tra trước; không tự gửi lại để tránh tạo trùng.</p>}
         </section>}
-        <footer><Button variant="secondary" disabled={saving} onClick={close}>Hủy</Button>
-          <Button type="submit" loading={saving} disabled={uncertainCreate || (dialog.action === 'create' && draftLines.some(line => !validDraftQuantity(line.quantity)))}>{dialog.action === 'create' ? 'Tạo đơn nháp' : 'Lưu thông tin'}</Button></footer>
+        <footer className="sales-sticky-actions">
+          {dialog.action === 'create' && <div className="sales-draft-total">
+            <span>Tổng tạm tính</span>
+            <strong data-draft-total>{formatVnd(draftLines.reduce((sum, line) => sum + estimatedLineTotal(line), 0n))}</strong>
+          </div>}
+          <div className="sales-actions sales-primary-actions">
+            <Button variant="secondary" disabled={saving} onClick={close}>Hủy</Button>
+            <Button type="submit" loading={saving}
+              disabled={uncertainCreate || (dialog.action === 'create' && draftLines.some(line => !validDraftQuantity(line.quantity)))}>
+              {dialog.action === 'create' ? 'Lưu đơn nháp' : 'Lưu thông tin'}
+            </Button>
+          </div>
+        </footer>
       </form>}
       {record && dialog.action === 'detail' && <>
-        <nav className="sales-section-nav" aria-label="Các phần đơn bán"><a href="#sales-general">Thông tin chung</a><a href="#sales-products">Sản phẩm</a><a href="#sales-payment">Thanh toán</a><a href="#sales-returns">Trả hàng</a><a href="#sales-refunds">Hoàn tiền</a></nav>
-        <ol className="sales-workflow" aria-label="Tiến trình đơn"><li>Nháp</li><li>Xác nhận / xuất kho</li><li>Thanh toán và bàn giao độc lập</li><li>Hoàn tất</li></ol>
-        <dl id="sales-general"><div><dt>Mã đơn</dt><dd><DocumentCode value={record.orderNo}/></dd></div>
-          <div><dt>Khách hàng</dt><dd>{record.customerName || 'Khách vãng lai'}</dd></div>
-          <div><dt>Trạng thái</dt><dd>{status(record)}</dd></div>
-          <div><dt>Tổng tiền</dt><dd>{formatVnd(record.totalAmount)}</dd></div>
-          <div><dt>Người lập</dt><dd>{record.creatorFullName??record.createdBy} ({record.createdBy})</dd></div><div><dt>Tạo lúc</dt><dd>{formatVietnameseDate(record.createdAt,{withTime:true})}</dd></div><div><dt>Ghi chú</dt><dd>{record.notes || '—'}</dd></div></dl>
-        <div id="sales-products" className="sales-lines"><h3>Dòng hàng</h3>
-          {record.items.length === 0 ? <p className="csm-muted">Chưa có dòng hàng.</p> : record.items.map(item =>
-            <div className="sales-line" key={item.id}>
-              <strong>{item.sku} — {item.productName}</strong>
-              <span>Số lượng: {formatQuantity(item.quantity)} · {record.status === 'DRAFT' ? 'Giá tạm tính' : 'Đơn giá'}: {formatVnd(item.unitPrice)} · Thành tiền: {formatVnd(item.lineTotal)}</span>
-              {record.status === 'DRAFT' && actionAllowed('update') && <>
-                <label>Số lượng<input aria-label={`Số lượng ${item.sku}`} inputMode="numeric"
-                  value={lineValues[item.id] ?? item.quantity}
-                  onChange={event => setLineValues({ ...lineValues, [item.id]: event.target.value })} /></label>
-                <div className="sales-actions"><Button variant="secondary" disabled={saving}
-                  onClick={() => modifyLine('update', item)}>Lưu dòng</Button>
-                  <Button variant="secondary" disabled={saving} onClick={() => modifyLine('delete', item)}>Xóa dòng</Button></div>
-              </>}
-            </div>)}
-          {record.status === 'DRAFT' && <p className="csm-muted">Giá bán được chốt lại theo giá sản phẩm hiện hành khi xác nhận.</p>}
+        <div className="sales-order-heading">
+          <div><span className="sales-order-caption">Mã đơn bán</span><DocumentCode value={record.orderNo} /></div>
+          <StatusBadge variant={record.status === 'COMPLETED' ? 'success' : record.status === 'CONFIRMED' ? 'warning' : 'neutral'}>
+            {status(record)}
+          </StatusBadge>
+          <div className="sales-order-total"><span>{record.status === 'DRAFT' ? 'Tổng tạm tính' : 'Tổng tiền đơn'}</span>
+            <strong>{formatVnd(record.totalAmount)}</strong></div>
         </div>
-        <section id="sales-refunds"><RefundPanel orderId={record.id} permissions={permissions} refreshKey={reload} /></section>
-        <section id="sales-payment"><PaymentPanel orderId={record.id} permissions={permissions} client={paymentsApi} refreshKey={reload} /></section>
-        {record.status === 'COMPLETED' && permissions.includes('RETURN_READ')
-          && <section id="sales-returns"><p>Trả hàng cần đơn hoàn tất, đã thu đủ và còn hạn 7 ngày theo giờ Việt Nam. Chỉ Manager xác nhận.</p><SalesReturnsPanel order={record} permissions={permissions} client={returnsApi}
-            onTransition={() => setReload(value => value + 1)} /></section>}
-        <div className="sales-sticky-actions">{record.status === 'DRAFT' && actionAllowed('update') && <Button variant="secondary" onClick={() => {
+        <OrderProgress status={record.status} />
+        {record.status === 'CONFIRMED' && <p className="sales-handoff-note">Có thể ghi nhận bàn giao khi đơn còn phải thu. Theo dõi khoản thu trong phần Thanh toán.</p>}
+        <nav className="sales-section-nav" aria-label="Các phần đơn bán">
+          <a href="#sales-general">Thông tin chung</a><a href="#sales-products">Dòng hàng</a>
+          {permissions.includes('PAYMENT_READ') && <a href="#sales-payment">Thanh toán</a>}
+          {showReturns && <a href="#sales-returns">Trả hàng</a>}
+          {permissions.includes('REFUND_READ') && <a href="#sales-refunds">Hoàn tiền</a>}
+        </nav>
+        <section id="sales-general" className="sales-detail-section">
+          <h3>Thông tin chung</h3>
+          <dl className="sales-order-grid">
+            <div><dt>Khách hàng</dt><dd>{record.customerName || 'Khách vãng lai'}</dd></div>
+            <div><dt>Người lập</dt><dd>{record.creatorFullName ?? record.createdBy}
+              {record.creatorFullName && record.creatorFullName !== record.createdBy && <small>{record.createdBy}</small>}</dd></div>
+            <div><dt>Tạo lúc</dt><dd>{formatVietnameseDate(record.createdAt, { withTime: true })}</dd></div>
+            <div><dt>Ghi chú</dt><dd>{record.notes || '—'}</dd></div>
+          </dl>
+        </section>
+        <section id="sales-products" className="sales-detail-section">
+          <h3>Dòng hàng <span className="sales-count">{record.items.length}</span></h3>
+          {record.items.length === 0 ? <p className="sales-empty-lines">Chưa có dòng hàng.</p>
+            : <div className="sales-table-region" role="region" aria-label="Dòng hàng đã lưu" tabIndex={0}>
+              <table className="sales-item-table">
+                <thead><tr><th scope="col">Sản phẩm / SKU</th><th scope="col">Số lượng</th>
+                  <th scope="col">{record.status === 'DRAFT' ? 'Đơn giá tạm tính' : 'Đơn giá'}</th>
+                  <th scope="col">Thành tiền</th>{canEditLines && <th scope="col">Thao tác</th>}</tr></thead>
+                <tbody>{record.items.map(item => <tr key={item.id}>
+                  <th scope="row">{item.productName}<small>{item.sku}</small></th>
+                  <td>{canEditLines ? <input aria-label={'Số lượng ' + item.sku} inputMode="numeric" disabled={saving}
+                    value={lineValues[item.id] ?? item.quantity}
+                    onChange={event => setLineValues({ ...lineValues, [item.id]: event.target.value })} />
+                    : formatQuantity(item.quantity)}</td>
+                  <td>{formatVnd(item.unitPrice)}</td><td>{formatVnd(item.lineTotal)}</td>
+                  {canEditLines && <td><div className="sales-actions">
+                    <Button variant="secondary" disabled={saving} onClick={() => modifyLine('update', item)}>Lưu dòng</Button>
+                    <Button variant="secondary" disabled={saving} onClick={() => modifyLine('delete', item)}>Xóa dòng</Button>
+                  </div></td>}
+                </tr>)}</tbody>
+              </table>
+            </div>}
+          {record.status === 'DRAFT' && <p className="csm-muted">Giá bán được chốt theo giá sản phẩm khi xác nhận.</p>}
+        </section>
+        {permissions.includes('PAYMENT_READ') && <section id="sales-payment" className="sales-detail-section">
+          <PaymentPanel orderId={record.id} permissions={permissions} client={paymentsApi} refreshKey={reload} />
+        </section>}
+        {showReturns && <section id="sales-returns" className="sales-detail-section">
+          <p>Trả hàng cần đơn hoàn tất, đã thu đủ và còn hạn 7 ngày theo giờ Việt Nam. Chỉ quản lý xác nhận.</p>
+          <SalesReturnsPanel key={record.id} order={record} permissions={permissions} client={returnsApi} targetReturnId={targetReturnId}
+            onTransition={() => setReload(value => value + 1)} />
+        </section>}
+        {permissions.includes('REFUND_READ') && <section id="sales-refunds" className="sales-detail-section">
+          <RefundPanel orderId={record.id} permissions={permissions} refreshKey={reload} />
+        </section>}
+        <div className="sales-sticky-actions sales-detail-actions">{record.status === 'DRAFT' && actionAllowed('update') && <Button variant="secondary" onClick={() => {
           setFailure(null); setValues({ ...emptyForm, customerId: record.customerId ?? '', notes: record.notes ?? '' })
           setDialog({ action: 'edit' })
         }}>Sửa thông tin đơn</Button>}
         {record.status === 'DRAFT' && actionAllowed('update') && <Button variant="secondary" onClick={() => {
-          setFailure(null); setValues(emptyForm); setDialog({ action: 'add-item' })
+          setFailure(null); setValues(emptyForm); setChosenProduct(null); setDialog({ action: 'add-item' })
         }}>Thêm dòng hàng</Button>}
+        {['DRAFT', 'CONFIRMED'].includes(record.status) && actionAllowed('cancel') && <Button variant="secondary"
+          disabled={saving} onClick={beginCancel}>Hủy đơn bán</Button>}
         {record.status === 'DRAFT' && actionAllowed('confirm') && <Button onClick={confirm}
           disabled={saving || record.items.length === 0}>Xác nhận bán và xuất kho</Button>}
         {record.status === 'CONFIRMED' && actionAllowed('complete') && <Button onClick={complete}
           disabled={saving}>Ghi nhận bàn giao</Button>}
-        {['DRAFT', 'CONFIRMED'].includes(record.status) && actionAllowed('cancel') && <Button variant="secondary"
-          disabled={saving} onClick={beginCancel}>Hủy đơn bán</Button>}
-        <Button data-initial-focus variant="ghost" onClick={close}>Đóng</Button></div>
+        </div>
       </>}
       {dialog.action === 'add-item' && <form onSubmit={submit}>
         <fieldset disabled={saving}>
@@ -343,4 +458,4 @@ export function SalesPage({ permissions = [], client = salesClient, customersApi
   </section>
 }
 
-function SalesWorkspace({ title, onClose, busy, children }) { return <section className="sales-workspace" aria-label={title} aria-busy={busy}><header><h2>{title}</h2><Button variant="secondary" disabled={busy} onClick={onClose}>Về danh sách đơn</Button></header>{children}</section> }
+function SalesWorkspace({ title, onClose, busy, children }) { return <section className="sales-workspace" aria-labelledby="page-title" aria-busy={busy}><header className="sales-workspace-header"><h1 id="page-title" tabIndex={-1}>{title}</h1><Button variant="secondary" disabled={busy} onClick={onClose}>Về danh sách đơn</Button></header>{children}</section> }

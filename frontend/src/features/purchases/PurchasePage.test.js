@@ -68,6 +68,16 @@ async function change(selector, value) {
     element.dispatchEvent(new window.Event(element.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
   })
 }
+
+test('purchase date filters interpret wall time in Vietnam and send UTC', async () => {
+  await render(['PURCHASE_READ'])
+  await change('input[name=from]', '2026-12-01T00:00')
+  await change('input[name=to]', '2026-12-02T00:00')
+  const request = calls.filter(([kind]) => kind === 'list').at(-1)[1]
+  assert.equal(request.from, '2026-11-30T17:00:00.000')
+  assert.equal(request.to, '2026-12-01T17:00:00.000')
+  assert.equal(request.page, 0)
+})
 async function submit() {
   await act(async () => container.querySelector('dialog form').dispatchEvent(
     new window.Event('submit', { bubbles: true, cancelable: true })))
@@ -77,7 +87,7 @@ async function render(permissions) {
     permissions,
     client,
     suppliersApi: { async list() { return { items: [supplier] } } },
-    productsApi: { async list() { return { items: [product] } } },
+    productsApi: { async list() { return { items: [product], totalPages: 1 } } },
   })))
 }
 
@@ -119,7 +129,8 @@ test('Warehouse creates a draft, adds a line, and confirms it through server-aut
   await submit()
   assert.deepEqual(calls.find(([kind]) => kind === 'create'), ['create', { supplierId: supplier.id, notes: null }])
   await click(button('Thêm dòng hàng'))
-  await change('dialog select', product.id)
+  await click(container.querySelector('dialog .csm-selector > button'))
+  await click(container.querySelector('dialog [role=option][data-value]'))
   await change('[name=quantity]', '3')
   await change('[name=unitCost]', '100')
   await submit()

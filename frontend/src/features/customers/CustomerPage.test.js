@@ -117,7 +117,7 @@ test('Denied detail blocks the edit form and missing rows show the empty state',
   await click(label('Sửa AC-01'))
   assert.match(container.querySelector('dialog [role=alert]').textContent, /không có quyền/)
   assert.equal(container.querySelector('dialog form'), null)
-  await click(button('Đóng'))
+  await click(container.querySelector('button[aria-label="Đóng hộp thoại"]'))
   client.list = async () => ({ ...page, items: [], totalElements: 0, totalPages: 0 })
   await change(container.querySelector('#customer-active'), 'false')
   assert.match(container.textContent, /Không có khách hàng/)

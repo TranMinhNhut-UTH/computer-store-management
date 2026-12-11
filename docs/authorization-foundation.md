@@ -93,7 +93,7 @@ Permission/role mapping runtime, seed rollout, API guards cụ thể và các sc
 
 ## Session recovery for IAM-003
 
-The approved FR-AUTH-01/02/04 boundary requires a valid employee account for protected access. `GET /api/v1/auth/me` now applies the same current-actor check as other protected APIs. A healthy session retains the existing `{userId, username}` DTO. Anonymous sessions and sessions tied to a missing, inactive or mismatched employee receive `401 UNAUTHENTICATED`. Identity still comes from the session principal and refreshed server data.
+The approved FR-AUTH-01/02/04 boundary requires a valid employee account for protected access. `GET /api/v1/auth/me` now applies the same current-actor check as other protected APIs. A healthy session returns `{userId, username, fullName}`. Login returns the same projection. The additive name comes from the authenticated account; clients can fall back to username when an older server omits it. Anonymous sessions and sessions tied to a missing, inactive or mismatched employee receive `401 UNAUTHENTICATED`. Identity still comes from the session principal and refreshed server data.
 
 If a protected request made by the current signed-in SPA session returns `401`, the app clears the workspace and shows the sign-in form on the same URL. The previous request is never replayed. Sign-in still fetches a fresh CSRF token and uses `/me` to confirm identity. A `403` or network error stays in the current view. Late responses from an older session or an aborted request cannot close the current session.
 

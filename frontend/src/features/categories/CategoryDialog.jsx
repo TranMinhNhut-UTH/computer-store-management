@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Button } from '../../components/ui/Button.jsx'
 
-export function CategoryDialog({ title, busy, ready = true, onClose, children,
+export function CategoryDialog({ title, busy, ready = true, onClose, children, wide = false,
   titleId = 'category-dialog-title', fallbackFocusId = 'category-create' }) {
   const ref = useRef(null)
   useEffect(() => {
@@ -24,11 +24,11 @@ export function CategoryDialog({ title, busy, ready = true, onClose, children,
   useEffect(() => {
     if (ready) ref.current.querySelector('[data-initial-focus]')?.focus()
   }, [ready])
-  return <dialog ref={ref} className="category-dialog" aria-labelledby={titleId}
+  return <dialog ref={ref} className={wide ? 'category-dialog category-dialog--wide' : 'category-dialog'} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); if (!busy) onClose() }}
     onClick={event => { if (event.target === event.currentTarget && !busy) onClose() }}>
     <div className="category-dialog-body">
-      <header><h2 id={titleId}>{title}</h2><Button variant="ghost" disabled={busy} onClick={onClose} aria-label="Đóng hộp thoại">Đóng</Button></header>
+      <header><h2 id={titleId}>{title}</h2><Button variant="ghost" disabled={busy} onClick={onClose} aria-label="Đóng hộp thoại"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></Button></header>
       {children}
     </div>
   </dialog>

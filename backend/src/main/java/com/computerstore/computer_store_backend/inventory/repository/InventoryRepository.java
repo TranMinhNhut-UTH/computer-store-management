@@ -12,22 +12,15 @@ import java.util.Optional;
 
 public interface InventoryRepository extends JpaRepository<Inventory, Long> {
 
-    @Query(value = "select i from Inventory i join fetch i.product p join fetch p.category c "
-            + "where p.active = true",
-            countQuery = "select count(i) from Inventory i where i.product.active = true")
-    Page<Inventory> findActiveBalances(Pageable pageable);
+    String BALANCE_FILTER = " where p.active = true"
+            + " and (:pattern is null or lower(p.sku) like :pattern escape '!' or lower(p.name) like :pattern escape '!')"
+            + " and (:low = false or i.quantityOnHand <= p.minStockLevel)"
+            + " and (:out = false or i.quantityOnHand = 0)";
 
-    @Query(value = "select i from Inventory i join fetch i.product p join fetch p.category c "
-            + "where p.active = true and i.quantityOnHand <= p.minStockLevel",
-            countQuery = "select count(i) from Inventory i "
-                    + "where i.product.active = true and i.quantityOnHand <= i.product.minStockLevel")
-    Page<Inventory> findActiveLowStockBalances(Pageable pageable);
-
-    @Query(value = "select i from Inventory i join fetch i.product p join fetch p.category c "
-            + "where p.active = true and i.quantityOnHand = 0",
-            countQuery = "select count(i) from Inventory i "
-                    + "where i.product.active = true and i.quantityOnHand = 0")
-    Page<Inventory> findActiveOutOfStockBalances(Pageable pageable);
+    @Query(value = "select i from Inventory i join fetch i.product p" + BALANCE_FILTER,
+            countQuery = "select count(i) from Inventory i join i.product p" + BALANCE_FILTER)
+    Page<Inventory> findActiveBalances(@Param("pattern") String pattern,
+            @Param("low") boolean low, @Param("out") boolean out, Pageable pageable);
 
     /** FND-009 §3 — khóa 1 dòng inventory trước khi đọc/ghi quantity_on_hand. */
     @Query(value = "select * from inventory where product_id = :productId for update", nativeQuery = true)

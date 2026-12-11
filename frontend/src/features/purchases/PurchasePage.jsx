@@ -1,3 +1,5 @@
+import { DateFormatHint } from '../../components/ui/TextInput.jsx'
+import { SearchSelect } from '../../components/ui/SearchSelect.jsx'
 import { SuccessNotice } from '../../components/ui/SuccessNotice.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { purchaseClient } from '../../api/purchases.js'
@@ -11,10 +13,10 @@ import { LoadingState } from '../../components/ui/LoadingState.jsx'
 import { PageHeader } from '../../components/ui/PageHeader.jsx'
 import { RecordPagination } from '../../components/ui/RecordPagination.jsx'
 import { StatusBadge } from '../../components/ui/StatusBadge.jsx'
-import { TextInput } from '../../components/ui/TextInput.jsx'
+import { RequiredMark, TextInput } from '../../components/ui/TextInput.jsx'
 import { CategoryDialog } from '../categories/CategoryDialog.jsx'
 import { formatVietnameseDate } from '../../format/vietnameseDate.js'
-import { formatVnd } from '../../format/display.js'
+import { formatVnd, vietnamLocalToUtc } from '../../format/display.js'
 import '../categories/categories.css'
 import './purchases.css'
 
@@ -46,7 +48,6 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
   const [record, setRecord] = useState(null)
   const [values, setValues] = useState(emptyForm)
   const [suppliers, setSuppliers] = useState([])
-  const [products, setProducts] = useState([])
   const [failure, setFailure] = useState(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
@@ -57,7 +58,8 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
 
   useEffect(() => {
     const controller = new AbortController()
-    client.list(query, { signal: controller.signal }).then(
+    const { from, to } = query
+    client.list({ ...query, from: vietnamLocalToUtc(from), to: vietnamLocalToUtc(to) }, { signal: controller.signal }).then(
       data => { if (!controller.signal.aborted) setList({ query, reload, result: data }) },
       error => { if (!controller.signal.aborted) setList({ query, reload, error }) },
     )
@@ -72,12 +74,8 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
   }
 
   async function resources() {
-    const [supplierPage, productPage] = await Promise.all([
-      suppliersApi.list({ active: 'true', size: 100 }),
-      productsApi.list({ active: 'true', size: 100 }),
-    ])
+    const supplierPage = await suppliersApi.list({ active: 'true', size: 100 })
     setSuppliers(supplierPage.items)
-    setProducts(productPage.items)
   }
 
   async function openCreate() {
@@ -172,9 +170,9 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
         <label>Trạng thái<select name="status" value={query.status} onChange={event => setQuery({ ...query, status: event.target.value, page: 0 })}>
           <option value="">Tất cả</option>{Object.entries(labels).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
         </select></label>
-        <label>Từ (UTC)<input name="from" type="datetime-local" value={query.from}
+        <label>Từ (giờ Việt Nam)<DateFormatHint /><input name="from" type="datetime-local" value={query.from}
           onChange={event => setQuery({ ...query, from: event.target.value, page: 0 })} /></label>
-        <label>Đến (UTC, không gồm)<input name="to" type="datetime-local" value={query.to}
+        <label>Đến trước (giờ Việt Nam)<DateFormatHint /><input name="to" type="datetime-local" value={query.to}
           onChange={event => setQuery({ ...query, to: event.target.value, page: 0 })} /></label>
       </form>
       {!ready ? <LoadingState label="Đang tải phiếu nhập…" />
@@ -202,13 +200,13 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
       : dialog.action === 'edit' ? 'Sửa thông tin phiếu nhập'
       : dialog.action === 'add-item' ? 'Thêm dòng hàng'
         : dialog.action === 'cancel' ? 'Hủy phiếu nháp' : 'Chi tiết phiếu nhập'}
-      titleId="purchase-dialog-title" fallbackFocusId="page-title" busy={saving}
+      wide={dialog.action === 'detail'} titleId="purchase-dialog-title" fallbackFocusId="page-title" busy={saving}
       ready={!dialog.loading} onClose={close}>
       {dialog.loading && <LoadingState label="Đang tải dữ liệu phiếu nhập…" />}
       {failure && <p role="alert" className="message message-error">{errorText(failure)}</p>}
       {dialog.action === 'create' && <form onSubmit={submit}>
         <fieldset disabled={saving}>
-          <label className="csm-field">Nhà cung cấp<select required value={values.supplierId}
+          <label className="csm-field">Nhà cung cấp<RequiredMark /><select required value={values.supplierId}
             onChange={event => setValues({ ...values, supplierId: event.target.value })}>
             <option value="">Chọn nhà cung cấp</option>{suppliers.map(item =>
               <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}
@@ -221,7 +219,7 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
       </form>}
       {dialog.action === 'edit' && <form onSubmit={submit}>
         <fieldset disabled={saving}>
-          <label className="csm-field">Nhà cung cấp<select required value={values.supplierId}
+          <label className="csm-field">Nhà cung cấp<RequiredMark /><select required value={values.supplierId}
             onChange={event => setValues({ ...values, supplierId: event.target.value })}>
             <option value="">Chọn nhà cung cấp</option>{suppliers.map(item =>
               <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}
@@ -267,14 +265,12 @@ export function PurchasePage({ permissions = [], client = purchaseClient,
       </>}
       {dialog.action === 'add-item' && <form onSubmit={submit}>
         <fieldset disabled={saving}>
-          <label className="csm-field">Sản phẩm<select required value={values.productId}
-            onChange={event => setValues({ ...values, productId: event.target.value })}>
-            <option value="">Chọn sản phẩm</option>{products.map(item =>
-              <option key={item.id} value={item.id}>{item.sku} — {item.name}</option>)}
-          </select></label>
-          <TextInput label="Số lượng" name="quantity" inputMode="numeric" value={values.quantity}
+          <SearchSelect label="Sản phẩm (SKU hoặc tên)" name="productId" required value={values.productId}
+            client={productsApi} labelFor={item => item.sku + ' — ' + item.name}
+            onChange={productId => setValues(previous => ({ ...previous, productId }))} />
+          <TextInput label="Số lượng" name="quantity" required inputMode="numeric" value={values.quantity}
             onChange={event => setValues({ ...values, quantity: event.target.value })} />
-          <TextInput label="Đơn giá nhập (VND)" name="unitCost" inputMode="numeric" value={values.unitCost}
+          <TextInput label="Đơn giá nhập (VND)" name="unitCost" required inputMode="numeric" value={values.unitCost}
             onChange={event => setValues({ ...values, unitCost: event.target.value })} />
         </fieldset>
         <footer><Button variant="secondary" disabled={saving} onClick={() => setDialog({ action: 'detail' })}>Quay lại</Button>

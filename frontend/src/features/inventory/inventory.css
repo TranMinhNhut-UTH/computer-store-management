@@ -100,3 +100,24 @@
   .inventory-filters { padding: var(--csm-space-3); }
   .inventory-movement-filters > button { grid-column: 1 / -1; }
 }
+
+.inventory-filters :is(select, input, button) { min-height: var(--csm-control-height); min-width: 0; }
+
+.inventory-table th[scope=row] { text-transform: none; }
+.inventory-document-heading, .inventory-document-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--csm-space-2); }
+.inventory-document-heading h2 { margin: 0; overflow-wrap: anywhere; }
+.inventory-document-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--csm-space-3); margin: 0; }
+.inventory-document-grid dt { color: var(--csm-muted); font-size: var(--csm-font-sm); }
+.inventory-document-grid dd { margin: .25rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.inventory-page .purchase-lines { gap: var(--csm-space-3); }
+.inventory-page .purchase-line { display: grid; gap: var(--csm-space-3); padding: var(--csm-space-4); }
+.inventory-page .purchase-line > label { display: block; font-weight: 600; }
+.inventory-page .purchase-line > label > :is(input,select,textarea) { display: block; width: 100%; margin-top: var(--csm-space-1); }
+.inventory-page .purchase-line footer { display: flex; flex-wrap: wrap; gap: var(--csm-space-2); }
+.inventory-page .csm-badge--info { color: var(--csm-primary); background: var(--csm-primary-soft); border-color: var(--csm-primary); }
+.inventory-decision-warning { padding: var(--csm-space-3); border-inline-start: 4px solid var(--csm-error); background: var(--csm-error-soft); border-radius: var(--csm-radius-control); }
+.inventory-decision-warning p, .inventory-warning p { margin: var(--csm-space-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.stocktake-product-picker { max-height: 19rem; overflow-y: auto; border: 1px solid var(--csm-border); border-radius: var(--csm-radius-control); padding: var(--csm-space-2); }
+.inventory-selected { display: flex; align-items: center; flex-wrap: wrap; gap: var(--csm-space-2); }
+.inventory-selected > strong { flex-basis: 100%; }
+.inventory-selected button { white-space: normal; text-align: start; }

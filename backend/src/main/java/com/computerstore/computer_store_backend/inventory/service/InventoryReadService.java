@@ -15,6 +15,7 @@ import com.computerstore.computer_store_backend.shared.error.ErrorCode;
 import com.computerstore.computer_store_backend.shared.pagination.ListPagination;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,16 +41,16 @@ public class InventoryReadService {
         this.movements = movements;
     }
 
-    public InventoryBalancePageResponse balances(int page, int size, BalanceFilter filter) {
+    public InventoryBalancePageResponse balances(int page, int size, BalanceFilter filter, String q) {
         permissions.requirePermission(INVENTORY_READ.code());
-        if (filter == null) filter = BalanceFilter.ALL;
         var pagination = ListPagination.request(page, size, "product.sku",
                 () -> new BusinessException(ErrorCode.VALIDATION_ERROR, "Invalid inventory pagination."));
-        var result = switch (filter) {
-            case ALL -> inventories.findActiveBalances(pagination);
-            case LOW -> inventories.findActiveLowStockBalances(pagination);
-            case OUT -> inventories.findActiveOutOfStockBalances(pagination);
-        };
+        var search = q == null ? "" : q.strip();
+        if (search.length() > 150) throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Inventory search is too long.");
+        String pattern = search.isEmpty() ? null
+                : "%" + search.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        var result = inventories.findActiveBalances(pattern, filter == BalanceFilter.LOW,
+                filter == BalanceFilter.OUT, pagination);
         return new InventoryBalancePageResponse(result.getContent().stream().map(InventoryReadService::balance).toList(),
                 result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
     }
@@ -116,7 +117,25 @@ public class InventoryReadService {
                 transaction.getReversalOfTransaction() == null ? null : transaction.getReversalOfTransaction().getId().toString(),
                 transaction.getReversalReason(),
                 transaction.getNote(),
-                transaction.getCreatedAt().toInstant(ZoneOffset.UTC));
+                transaction.getCreatedAt().toInstant(ZoneOffset.UTC),
+                sourceDocumentNo(transaction));
+    }
+
+    private static String sourceDocumentNo(InventoryTransaction transaction) {
+        var source = transaction.getReversalOfTransaction() == null ? transaction : transaction.getReversalOfTransaction();
+        if (source.getPurchaseItem() != null && source.getPurchaseItem().getPurchase() != null) {
+            return source.getPurchaseItem().getPurchase().getDocumentNo();
+        }
+        if (source.getSalesOrderItem() != null && source.getSalesOrderItem().getOrder() != null) {
+            return source.getSalesOrderItem().getOrder().getOrderNo();
+        }
+        if (source.getSalesReturnItem() != null && source.getSalesReturnItem().getSalesReturn() != null) {
+            return source.getSalesReturnItem().getSalesReturn().getReturnNo();
+        }
+        if (source.getAdjustmentItem() != null && source.getAdjustmentItem().getAdjustment() != null) {
+            return source.getAdjustmentItem().getAdjustment().getAdjustmentNo();
+        }
+        return null;
     }
 
     private static Long parseId(String value) {

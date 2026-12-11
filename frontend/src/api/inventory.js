@@ -46,9 +46,10 @@ function productId(value) {
 export function createInventoryClient(fetchRequest) {
   const request = createApiTransport(fetchRequest)
   return {
-    async getBalances({ page = 0, size = 20, filter = 'ALL' } = {}, options) {
+    async getBalances({ page = 0, size = 20, filter = 'ALL', q = '' } = {}, options) {
       if (!['ALL', 'LOW', 'OUT'].includes(filter)) throw new ApiError(400)
       const params = new URLSearchParams({ page: String(page), size: String(size), filter })
+      if (q.trim()) params.set('q', q.trim())
       const data = await request(base + '/balances?' + params, options)
       validateListPage(data, page, size)
       if (!data.items.every(validateBalance)) throw new ApiError(502)

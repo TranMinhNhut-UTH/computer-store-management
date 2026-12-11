@@ -198,7 +198,7 @@ export function CustomerPage({ client = customerClient }) {
               <td className="category-timestamps"><time dateTime={item.updatedAt}>{formatVietnameseDate(item.updatedAt, { withTime: true })}</time></td>
               <td><div className="category-row-actions">
                 <Button variant="secondary" aria-label={`Xem ${item.code}`} onClick={() => open('detail', item.id)}>Xem</Button>
-                <ReactivateAction onBegin={()=>setNotice('')} record={item} allowed={result?.allowedActions?.includes('CUSTOMER_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã sử dụng lại hồ sơ, giữ nguyên lịch sử.');setReload(v=>v+1)}} />
+                <ReactivateAction onBegin={()=>setNotice('')} record={item} allowed={result?.allowedActions?.includes('CUSTOMER_REACTIVATE')} client={client} onDone={()=>{setNotice('Đã kích hoạt lại hồ sơ, giữ nguyên lịch sử.');setReload(v=>v+1)}} />
                 {item.active && allowed('deactivate') && <Button variant="danger" aria-label={`Ngừng sử dụng ${item.code}`} onClick={() => open('deactivate', item.id)}>Ngừng sử dụng</Button>}
                 {allowed('edit') && <Button variant="secondary" aria-label={`Sửa ${item.code}`} onClick={() => open('edit', item.id)}>Sửa</Button>}
               </div></td>
